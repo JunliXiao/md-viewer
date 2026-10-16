@@ -8,7 +8,16 @@
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
 --bg:#fff;--panel:#f6f7f9;--fg:#1f2328;--mut:#656d76;--bd:#d8dee4;--ac:#0969da;--code:#eff1f3;--sel:#ddeafc}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1117;--panel:#151b23;--fg:#e6edf3;--mut:#8b949e;--bd:#30363d;--ac:#58a6ff;--code:#1f262e;--sel:#1b2a40}}
-:root[data-theme="dark"]{--bg:#0d1117;--panel:#151b23;--fg:#e6edf3;--mut:#8b949e;--bd:#30363d;--ac:#58a6ff;--code:#1f262e;--sel:#1b2a40}
+:root[data-theme="dark"] {
+  --bg:   #1a1816; /* 深暖炭灰（主背景）：比純黑柔和，帶微暖色調 */
+  --panel:#24201d; /* 暖色卡片/面板背景：與背景拉開視覺層次 */
+  --fg:   #f0ebe5; /* 暖白文字（主文字）：高對比度且眼睛不易疲勞 */
+  --mut:  #a0958b; /* 暖灰次要文字：柔和的輔助說明文字 */
+  --bd:   #3d3630; /* 暖棕邊框：優雅的分隔線色澤 */
+  --ac:   #f59e0b; /* 琥珀金/暖橘（強調色）：替代原本的科技藍，展現溫暖現代感 */
+  --code: #282420; /* 程式碼塊背景：保持溫暖底色與清晰度 */
+  --sel:  #3b2f23; /* 選取區/高亮背景：深琥珀棕高亮效果 */
+}
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
