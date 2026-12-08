@@ -1,0 +1,109 @@
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#fff;--panel:#f6f7f9;--fg:#1f2328;--mut:#656d76;--bd:#d8dee4;--ac:#0969da;--code:#eff1f3;--sel:#ddeafc;
+}
+:root[data-theme="dark"]{
+  --bg:#1a1816;
+  --panel:#24201d;
+  --fg:#f0ebe5;
+  --mut:#a0958b;
+  --bd:#3d3630;
+  --ac:#f59e0b;
+  --code:#282420;
+  --sel:#3b2f23;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+
+#app{display:grid;grid-template-columns:310px 1fr;height:100%}
+#app.collapsed{grid-template-columns:0 1fr}
+#app.collapsed aside{overflow:hidden;border-right:0;visibility:hidden}
+
+aside{background:var(--panel);border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
+.ctl{padding:12px;border-bottom:1px solid var(--bd);display:flex;flex-direction:column;gap:8px}
+.ctl-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ctl h1{font-size:15px;margin:0}
+.kbd-hint{font-size:11px;color:var(--mut);background:var(--bg);border:1px solid var(--bd);border-radius:4px;padding:1px 6px;cursor:pointer}
+.kbd-hint:hover{border-color:var(--ac);color:var(--fg)}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+
+button,input[type=search]{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 10px}
+button{cursor:pointer}
+button:hover{border-color:var(--ac)}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+input[type=search]{width:100%}
+
+.scroll{overflow:auto;flex:1;min-height:0;padding:8px 6px}
+.sec{font-size:11px;letter-spacing:.06em;color:var(--mut);padding:8px 8px 4px;text-transform:uppercase}
+details{margin-left:10px}
+summary{cursor:pointer;padding:3px 6px;font-size:13px;color:var(--mut);border-radius:4px;list-style-position:inside}
+summary:hover{background:var(--sel)}
+.item{display:block;width:100%;text-align:left;border:0;background:none;padding:4px 8px;border-radius:4px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item:hover{background:var(--sel)}
+.item.on{background:var(--sel);color:var(--ac);font-weight:600}
+
+.toc a{display:block;color:var(--fg);text-decoration:none;font-size:13px;padding:2px 8px;border-radius:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toc a:hover{background:var(--sel)}
+.toc a.on{background:var(--sel);color:var(--ac);font-weight:600}
+
+/* 鍵盤導航高亮 (Active Zone) */
+.kbd-focus{outline:2px solid var(--ac)!important;outline-offset:-2px;background:var(--sel)!important}
+button.pri.kbd-focus{outline-offset:2px}
+
+.note{font-size:11px;color:var(--mut);padding:8px 12px;border-top:1px solid var(--bd)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--bd);font-size:13px;color:var(--mut)}
+#menu{display:none}
+#sideToggle{padding:2px 8px;font-size:12px}
+#scroller{overflow:auto;flex:1;padding:24px 32px 64px;outline:none}
+#doc{max-width:900px;margin:0 auto}
+#doc h1,#doc h2{border-bottom:1px solid var(--bd);padding-bottom:.3em}
+#doc h1,#doc h2,#doc h3,#doc h4{line-height:1.3;margin:1.6em 0 .6em;scroll-margin-top:12px}
+#doc a{color:var(--ac)}
+#doc code{background:var(--code);padding:.15em .4em;border-radius:4px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+#doc pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow:auto}
+#doc pre code{background:none;padding:0}
+#doc blockquote{margin:1em 0;padding:0 1em;color:var(--mut);border-left:4px solid var(--bd)}
+#doc img{max-width:100%}
+#doc hr{border:0;border-top:1px solid var(--bd);margin:2em 0}
+.tw{overflow-x:auto;margin:1em 0}
+#doc table{border-collapse:collapse;width:100%}
+#doc th,#doc td{border:1px solid var(--bd);padding:8px 12px;vertical-align:top;text-align:left}
+#doc th{background:var(--panel)}
+.mermaid{text-align:center;margin:1.2em 0;overflow-x:auto}
+mjx-container[jax="SVG"]{direction:ltr}
+mjx-container[jax="SVG"]>svg{overflow:visible;min-height:1px;min-width:1px}
+mjx-container[jax="SVG"][display="true"]{display:block;text-align:center;margin:1em 0;overflow-x:auto;max-width:100%;padding:2px 0}
+mjx-assistive-mml{display:none!important}
+
+.empty{color:var(--mut);text-align:center;margin-top:20vh}
+.prompt-box{max-width:480px;margin:16vh auto 0;padding:20px 24px;background:var(--panel);border:1px solid var(--bd);border-radius:10px;text-align:left}
+.prompt-box h2{margin:0 0 8px;font-size:16px;border:0!important;padding:0!important}
+.prompt-box p{margin:0 0 14px;font-size:13px;color:var(--mut)}
+.prompt-box .row{justify-content:flex-end}
+
+/* 快捷鍵說明彈窗 */
+.modal-backdrop{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.modal-backdrop[hidden]{display:none}
+.modal{width:100%;max-width:520px;max-height:85vh;overflow:auto;background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:18px 22px;box-shadow:0 12px 32px #0005}
+.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.modal-head h2{margin:0;font-size:16px}
+.kbd-group{margin:12px 0 6px;font-size:11px;letter-spacing:.06em;color:var(--mut);text-transform:uppercase}
+.kbd-list{display:flex;flex-direction:column;gap:6px}
+.kbd-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;padding:4px 0;border-bottom:1px solid var(--bd)}
+.kbd-row:last-child{border-bottom:0}
+kbd{display:inline-block;padding:2px 6px;font:12px/1.3 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--bd);border-radius:4px;box-shadow:inset 0 -1px 0 var(--bd)}
+
+@media(max-width:760px){
+  #app{grid-template-columns:1fr}
+  #app.collapsed{grid-template-columns:1fr}
+  #app.collapsed aside{visibility:visible}
+  aside{position:fixed;inset:0 25% 0 0;z-index:5;transform:translateX(-102%);transition:transform .2s;box-shadow:2px 0 12px #0004;padding-top:env(safe-area-inset-top,0px)}
+  aside.open{transform:none}
+  #menu{display:inline-block}
+  #sideToggle{display:none}
+  #scroller{padding:16px}
+}

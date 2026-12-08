@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Markdown + Mermaid 資料夾閱讀器</title>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="ctl">
+      <div class="ctl-head">
+        <h1>📄 Markdown 閱讀器</h1>
+        <button class="kbd-hint" id="kbdHelpBtn" title="快捷鍵說明 (?)">?</button>
+      </div>
+      <div class="row">
+        <button class="pri" id="pickBtn">選擇資料夾</button>
+        <button id="sampleBtn">載入範例</button>
+        <button id="themeBtn">主題</button>
+      </div>
+      <input type="file" id="pick" webkitdirectory multiple hidden>
+      <input type="search" id="q" placeholder="搜尋檔名… (/ 或 Ctrl/⌘+K)">
+    </div>
+    <div class="scroll">
+      <div class="sec">檔案目錄</div><div id="tree"></div>
+      <div class="sec">本頁大綱</div><div id="toc" class="toc"></div>
+    </div>
+    <div class="note">檔案只在瀏覽器本機讀取，不會上傳。支援 .md / .markdown、```mermaid 區塊、LaTeX 公式，相對連結與圖片。按 ? 查看快捷鍵。</div>
+  </aside>
+  <main>
+    <div class="bar">
+      <button id="menu" aria-label="開啟目錄">☰</button>
+      <button id="sideToggle" title="收合/展開側邊欄 ([)">⇤</button>
+      <span id="path">尚未開啟檔案</span>
+    </div>
+    <div id="scroller" tabindex="-1">
+      <article id="doc"><p class="empty">請按「選擇資料夾」，或先載入範例。</p></article>
+    </div>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="kbdModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="kbdModalTitle">
+    <div class="modal-head">
+      <h2 id="kbdModalTitle">⌨️ 鍵盤快捷鍵</h2>
+      <button id="kbdClose" aria-label="關閉">✕</button>
+    </div>
+    <div id="kbdBody"></div>
+  </div>
+</div>
+
+<script src="lib/marked.min.js"></script>
+<script src="lib/purify.min.js"></script>
+<script src="lib/mermaid.min.js"></script>
+<script>
+window.MathJax = {
+  options: { enableAssistiveMml: false },
+  svg: { fontCache: "local" },
+  startup: { typeset: false }
+};
+</script>
+<script src="lib/tex-svg.js"></script>
+<script defer src="js/state.js"></script>
+<script defer src="js/render.js"></script>
+<script defer src="js/kbd.js"></script>
+<script defer src="js/app.js"></script>
+</body>
+</html>
