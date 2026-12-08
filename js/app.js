@@ -2,36 +2,144 @@
   "use strict";
 
   const MDV = global.MDV;
-  const { state, $, root, isDark, isMd, getLastMeta, setLastMeta, idbGet, idbSet, readDirHandle } = MDV;
+  const { state, ctx, $, root, isDark, isMd, getLastMeta, setLastMeta, idbGet, idbSet, readDirHandle, readFsEntry } = MDV;
+
+  let pendingContextExpand = null;
 
   function markActive() {
     document.querySelectorAll(".item").forEach(b => b.classList.toggle("on", b.dataset.path === state.cur));
   }
 
-  function item(path, label) {
+  function updateThemeIcon() {
+    const btn = $("#themeBtn");
+    if (btn) btn.textContent = isDark() ? "☀️" : "🌙";
+  }
+
+  function renderEmptyWelcome() {
+    state.cur = null;
+    $("#path").textContent = "尚未開啟檔案";
+    const badge = $("#cacheBadge");
+    if (badge) { badge.innerHTML = ""; badge.hidden = true; }
+    $("#toc").innerHTML = "";
+
+    const doc = $("#doc");
+    const box = document.createElement("div");
+    box.className = "empty-box";
+    const p = document.createElement("p");
+    p.textContent = "請按「開啟檔案」或直接將 .md 檔案／資料夾拖放至此視窗。";
+    const row = document.createElement("div");
+    row.className = "row";
+
+    const openBtn = document.createElement("button");
+    openBtn.className = "pri";
+    openBtn.textContent = "開啟 .md 檔案";
+    openBtn.onclick = () => triggerPickFiles();
+
+    const sampleBtn = document.createElement("button");
+    sampleBtn.textContent = "載入範例文件";
+    sampleBtn.onclick = () => loadSample();
+
+    row.append(openBtn, sampleBtn);
+    box.append(p, row);
+    doc.innerHTML = "";
+    doc.append(box);
+  }
+
+  function loadSample() {
+    state.isSample = true;
+    const id = "sample:範例文件.md";
+    state.readingList.set(id, {
+      id,
+      name: "範例文件.md",
+      kind: "sample",
+      cached: false,
+      text: () => Promise.resolve(MDV.SAMPLE)
+    });
+    renderSidebar();
+    MDV.openFile(id);
+  }
+
+  function makeItemButton(id, label, opts = {}) {
     const b = document.createElement("button");
     b.className = "item";
-    b.dataset.path = path;
-    b.title = path;
-    b.textContent = label;
+    b.dataset.path = id;
+    b.title = opts.title || id;
+
+    const span = document.createElement("span");
+    span.className = "item-label";
+    span.textContent = label;
+    b.append(span);
+
+    if (opts.cached) {
+      const tag = document.createElement("span");
+      tag.className = "item-tag";
+      tag.textContent = "快取";
+      b.append(tag);
+    }
+
     b.onclick = () => {
       if (MDV.setTreeCursor) MDV.setTreeCursor(b);
-      MDV.openFile(path);
+      MDV.openFile(id);
       $("#side").classList.remove("open");
     };
     return b;
   }
 
-  function renderTree() {
-    const q = $("#q").value.trim().toLowerCase();
-    const box = $("#tree");
+  function renderReadingList(q) {
+    const box = $("#readingList");
+    const sec = $("#readingSec");
     box.innerHTML = "";
-    const paths = [...state.files.keys()].filter(isMd).sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true }));
+
+    const entries = [...state.readingList.values()];
+    if (sec) sec.hidden = entries.length === 0;
+    if (!entries.length) return;
+
+    const filtered = q ? entries.filter(e => e.name.toLowerCase().includes(q)) : entries;
+    for (const entry of filtered) {
+      const row = document.createElement("div");
+      row.className = "item-row";
+
+      const btn = makeItemButton(entry.id, entry.name, {
+        title: entry.cached ? entry.name + "（快取快照）" : entry.name,
+        cached: entry.cached
+      });
+
+      const del = document.createElement("button");
+      del.className = "item-del";
+      del.title = "從閱讀清單移除";
+      del.setAttribute("aria-label", "移除 " + entry.name);
+      del.textContent = "✕";
+      del.onclick = async e => {
+        e.stopPropagation();
+        const wasCur = state.cur === entry.id;
+        await ctx.removeReadingItem(entry.id);
+        renderSidebar();
+        if (wasCur) {
+          const next = [...state.readingList.keys()][0] || [...state.folderFiles.keys()].find(isMd);
+          if (next) MDV.openFile(next);
+          else renderEmptyWelcome();
+        }
+      };
+
+      row.append(btn, del);
+      box.append(row);
+    }
+  }
+
+  function renderFolderTree(q) {
+    const box = $("#tree");
+    const sec = $("#folderSec");
+    box.innerHTML = "";
+
+    const paths = [...state.folderFiles.keys()].filter(isMd).sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true }));
+    if (sec) sec.hidden = state.folderFiles.size === 0;
+    if (!paths.length) return;
+
     if (q) {
-      paths.filter(p => p.toLowerCase().includes(q)).forEach(p => box.append(item(p, p)));
-      markActive();
+      paths.filter(p => p.toLowerCase().includes(q)).forEach(p => box.append(makeItemButton(p, p)));
       return;
     }
+
     const tree = {};
     for (const p of paths) {
       const parts = p.split("/");
@@ -45,7 +153,7 @@
         return da !== db ? (da ? -1 : 1) : a.localeCompare(b, "zh-Hant", { numeric: true });
       });
       for (const k of keys) {
-        if (typeof n[k] === "string") el.append(item(n[k], k));
+        if (typeof n[k] === "string") el.append(makeItemButton(n[k], k));
         else {
           const d = document.createElement("details");
           d.open = depth < 2;
@@ -57,69 +165,242 @@
         }
       }
     })(tree, box, 0);
+  }
+
+  function renderSidebar() {
+    const q = $("#q").value.trim().toLowerCase();
+    renderReadingList(q);
+    renderFolderTree(q);
     markActive();
   }
 
-  function loadFiles(map, preferredFile) {
-    state.files = map;
+  async function addSingleFiles(fileItems) {
+    let firstId = null;
+    for (const item of fileItems) {
+      const file = item.file || item;
+      const handle = item.handle || null;
+      if (!isMd(file.name)) continue;
+      const id = await ctx.addSingleFile(file, handle);
+      if (!firstId) firstId = id;
+    }
+    if (!firstId) return;
     $("#q").value = "";
-    renderTree();
-    const mds = [...state.files.keys()].filter(isMd).sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true }));
-    if (!mds.length) {
-      $("#doc").innerHTML = '<p class="empty">此資料夾內沒有 .md 檔案。</p>';
-      $("#toc").innerHTML = "";
+    renderSidebar();
+    await MDV.openFile(firstId);
+  }
+
+  async function applyMountedFolder(map, opts = {}) {
+    ctx.mountFolder(map, { replace: !opts.expand });
+    $("#q").value = "";
+    renderSidebar();
+
+    if (opts.expand) {
+      const srcId = opts.sourceId || state.cur;
+      if (opts.pendingHref && srcId) {
+        const r = ctx.resolveRelative(srcId, opts.pendingHref);
+        if (r.id && r.entry) {
+          await MDV.openFile(r.id, r.hash);
+          return;
+        }
+        MDV.showContextBanner({
+          message: "在剛加入的資料夾中仍找不到「" + opts.pendingHref + "」，可再選取更上層資料夾加入 Context。",
+          allowSinglePick: isMd(opts.pendingHref.split(/[?#]/)[0]),
+          expandOpts: opts
+        });
+        return;
+      }
+      if (srcId && ctx.has(srcId)) {
+        const y = $("#scroller").scrollTop;
+        await MDV.openFile(srcId);
+        $("#scroller").scrollTop = y;
+      }
       return;
     }
-    const target = (preferredFile && state.files.has(preferredFile))
-      ? preferredFile
+
+    const mds = [...state.folderFiles.keys()].filter(isMd).sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true }));
+    if (!mds.length) {
+      if (!state.cur) {
+        $("#doc").innerHTML = '<div class="empty-box"><p>此資料夾內沒有 .md 檔案。</p></div>';
+        $("#toc").innerHTML = "";
+      }
+      return;
+    }
+    const target = (opts.preferredFile && state.folderFiles.has(opts.preferredFile))
+      ? opts.preferredFile
       : (mds.find(p => /(^|\/)readme\.md$/i.test(p)) || mds[0]);
-    MDV.openFile(target);
+    await MDV.openFile(target);
+  }
+
+  async function triggerPickFiles() {
+    if (global.showOpenFilePicker) {
+      try {
+        const handles = await global.showOpenFilePicker({
+          multiple: true,
+          types: [{ description: "Markdown 檔案", accept: { "text/markdown": [".md", ".markdown"] } }]
+        });
+        const items = [];
+        for (const h of handles) {
+          items.push({ file: await h.getFile(), handle: h });
+        }
+        await addSingleFiles(items);
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+      }
+    }
+    $("#pickFile").click();
+  }
+
+  async function triggerPickFolder(opts = {}) {
+    pendingContextExpand = opts.expand ? opts : null;
+    if (global.showDirectoryPicker) {
+      try {
+        const handle = await global.showDirectoryPicker({ mode: "read" });
+        const prev = getLastMeta();
+        const preferred = !opts.expand && prev && prev.dirName === handle.name ? prev.lastFile : null;
+        state.isSample = false;
+        if (!opts.expand) {
+          setLastMeta({ dirName: handle.name, lastFile: preferred });
+          try { await idbSet("dirHandle", handle); } catch {}
+        }
+        const map = await readDirHandle(handle);
+        pendingContextExpand = null;
+        await applyMountedFolder(map, { ...opts, preferredFile: preferred });
+        return;
+      } catch (e) {
+        pendingContextExpand = null;
+        if (e && e.name === "AbortError") return;
+      }
+    }
+    $("#pick").click();
+  }
+
+  function expandContext(opts = {}) {
+    triggerPickFolder({ ...opts, expand: true });
+  }
+
+  function bindDragAndDrop() {
+    const overlay = $("#dropOverlay");
+    let dragDepth = 0;
+
+    window.addEventListener("dragenter", e => {
+      if (!e.dataTransfer || ![...e.dataTransfer.types].includes("Files")) return;
+      e.preventDefault();
+      dragDepth++;
+      if (overlay) overlay.hidden = false;
+    });
+
+    window.addEventListener("dragover", e => {
+      if (!e.dataTransfer || ![...e.dataTransfer.types].includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    });
+
+    window.addEventListener("dragleave", () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0 && overlay) overlay.hidden = true;
+    });
+
+    window.addEventListener("drop", async e => {
+      e.preventDefault();
+      dragDepth = 0;
+      if (overlay) overlay.hidden = true;
+
+      const dt = e.dataTransfer;
+      if (!dt) return;
+
+      const folderMap = new Map();
+      const singleFiles = [];
+
+      if (dt.items && dt.items.length && dt.items[0].webkitGetAsEntry) {
+        const entries = [...dt.items].map(i => i.webkitGetAsEntry()).filter(Boolean);
+        for (const ent of entries) {
+          if (ent.isDirectory) {
+            await readFsEntry(ent, "", folderMap);
+          } else if (ent.isFile) {
+            const file = await new Promise(res => ent.file(res, () => res(null)));
+            if (file && isMd(file.name)) singleFiles.push(file);
+          }
+        }
+      } else if (dt.files && dt.files.length) {
+        for (const f of dt.files) {
+          if (isMd(f.name)) singleFiles.push(f);
+        }
+      }
+
+      if (folderMap.size) {
+        // 若目前正在閱讀單檔，拖進資料夾視為擴大 Context（不覆蓋當前單檔，並重整圖片/連結）
+        const isReadingSingle = state.cur && state.readingList.has(state.cur);
+        await applyMountedFolder(folderMap, { expand: isReadingSingle, sourceId: state.cur });
+      }
+      if (singleFiles.length) {
+        await addSingleFiles(singleFiles);
+      }
+    });
   }
 
   function bindControls() {
-    $("#pickBtn").onclick = async () => {
-      if (global.showDirectoryPicker) {
-        try {
-          const handle = await global.showDirectoryPicker({ mode: "read" });
-          const prev = getLastMeta();
-          const preferred = prev && prev.dirName === handle.name ? prev.lastFile : null;
-          state.isSample = false;
-          setLastMeta({ dirName: handle.name, lastFile: preferred });
-          try { await idbSet("dirHandle", handle); } catch {}
-          loadFiles(await readDirHandle(handle), preferred);
-          return;
-        } catch (e) {
-          if (e && e.name === "AbortError") return;
-        }
-      }
-      $("#pick").click();
+    $("#pickFileBtn").onclick = () => triggerPickFiles();
+    $("#pickBtn").onclick = () => triggerPickFolder({ expand: false });
+
+    $("#pickFile").onchange = async e => {
+      const files = [...e.target.files];
+      e.target.value = "";
+      await addSingleFiles(files);
     };
 
-    $("#pick").onchange = e => {
+    $("#pick").onchange = async e => {
       const m = new Map();
       let dirName = "";
       for (const f of e.target.files) {
         const p = f.webkitRelativePath || f.name;
         if (!dirName && f.webkitRelativePath) dirName = f.webkitRelativePath.split("/")[0];
         if (/(^|\/)(node_modules|\.git)\//.test(p)) continue;
-        m.set(p, { file: f, text: () => f.text() });
+        m.set(p, { id: p, name: f.name, kind: "folder", cached: false, file: f, text: () => f.text() });
       }
+      e.target.value = "";
+      const expandOpts = pendingContextExpand;
+      pendingContextExpand = null;
       state.isSample = false;
+
+      if (expandOpts) {
+        await applyMountedFolder(m, expandOpts);
+        return;
+      }
+
       const prev = getLastMeta();
       const preferred = dirName && prev && prev.dirName === dirName ? prev.lastFile : null;
       if (dirName) setLastMeta({ dirName, lastFile: preferred });
-      loadFiles(m, preferred);
+      await applyMountedFolder(m, { expand: false, preferredFile: preferred });
     };
 
-    $("#sampleBtn").onclick = () => {
-      state.isSample = true;
-      loadFiles(new Map([["範例/sample.md", { text: () => Promise.resolve(MDV.SAMPLE) }]]));
+    $("#clearListBtn").onclick = async () => {
+      await ctx.clearReadingList();
+      renderSidebar();
+      if (!state.cur) {
+        const next = [...state.folderFiles.keys()].find(isMd);
+        if (next) MDV.openFile(next);
+        else renderEmptyWelcome();
+      }
     };
 
-    $("#q").oninput = renderTree;
+    $("#clearFolderBtn").onclick = () => {
+      ctx.clearFolders();
+      renderSidebar();
+      if (!state.cur) {
+        const next = [...state.readingList.keys()][0];
+        if (next) MDV.openFile(next);
+        else renderEmptyWelcome();
+      } else {
+        MDV.openFile(state.cur);
+      }
+    };
+
+    $("#q").oninput = renderSidebar;
     $("#menu").onclick = () => $("#side").classList.toggle("open");
     $("#themeBtn").onclick = async () => {
       root.dataset.theme = isDark() ? "light" : "dark";
+      updateThemeIcon();
       if (state.cur) {
         const y = $("#scroller").scrollTop;
         await MDV.openFile(state.cur);
@@ -127,16 +408,29 @@
       }
     };
 
-    // 手動捲動文章時同步本頁大綱高亮
+    // 手動捲動文章時同步本頁大綱高亮（F/V 程式平滑捲動期間鎖定，避免高亮顫動）
+    const scroller = $("#scroller");
+    const unlockManual = () => { if (MDV.unlockTocSync) MDV.unlockTocSync(); };
+    scroller.addEventListener("wheel", unlockManual, { passive: true });
+    scroller.addEventListener("touchstart", unlockManual, { passive: true });
+    scroller.addEventListener("pointerdown", unlockManual, { passive: true });
+    scroller.addEventListener("keydown", e => {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) unlockManual();
+    });
+
     let scrollRaf = 0;
-    $("#scroller").addEventListener("scroll", () => {
+    scroller.addEventListener("scroll", () => {
+      if (performance.now() < (state.tocLockUntil || 0)) return;
       if (scrollRaf) return;
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = 0;
+        if (performance.now() < (state.tocLockUntil || 0)) return;
         const idx = MDV.computeActiveTocIndex();
         if (idx >= 0) MDV.syncTocHighlight(idx);
       });
     }, { passive: true });
+
+    bindDragAndDrop();
   }
 
   async function initLastDirPrompt() {
@@ -146,7 +440,10 @@
       try { handle = await idbGet("dirHandle"); } catch {}
     }
     const dirName = (handle && handle.name) || (meta && meta.dirName);
-    if (!dirName) return;
+    if (!dirName) {
+      renderEmptyWelcome();
+      return;
+    }
 
     const doc = $("#doc");
     const box = document.createElement("div");
@@ -163,7 +460,7 @@
     ok.textContent = handle ? "載入上次目錄" : "重新選擇資料夾";
     const skip = document.createElement("button");
     skip.textContent = "略過";
-    skip.onclick = () => { doc.innerHTML = '<p class="empty">請按「選擇資料夾」，或先載入範例。</p>'; };
+    skip.onclick = () => renderEmptyWelcome();
     ok.onclick = async () => {
       if (handle) {
         try {
@@ -171,7 +468,7 @@
           if (perm !== "granted") perm = await handle.requestPermission({ mode: "read" });
           if (perm !== "granted") return;
           state.isSample = false;
-          loadFiles(await readDirHandle(handle), meta && meta.lastFile);
+          await applyMountedFolder(await readDirHandle(handle), { expand: false, preferredFile: meta && meta.lastFile });
         } catch (err) {
           console.error(err);
           $("#pick").click();
@@ -186,8 +483,23 @@
     doc.append(box);
   }
 
+  async function initStartup() {
+    updateThemeIcon();
+    const restoredId = await ctx.loadSnapshot();
+    if (restoredId) {
+      renderSidebar();
+      await MDV.openFile(restoredId);
+      return;
+    }
+    await initLastDirPrompt();
+  }
+
   MDV.markActive = markActive;
+  MDV.renderSidebar = renderSidebar;
+  MDV.triggerPickFiles = triggerPickFiles;
+  MDV.expandContext = expandContext;
+
   bindControls();
   if (MDV.initKeyboard) MDV.initKeyboard();
-  initLastDirPrompt();
+  initStartup();
 })(window);

@@ -25,10 +25,12 @@ body{background:var(--bg);color:var(--fg);font:15px/1.7 -apple-system,BlinkMacSy
 aside{background:var(--panel);border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
 .ctl{padding:12px;border-bottom:1px solid var(--bd);display:flex;flex-direction:column;gap:8px}
 .ctl-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ctl-icons{display:flex;align-items:center;gap:4px}
 .ctl h1{font-size:15px;margin:0}
-.kbd-hint{font-size:11px;color:var(--mut);background:var(--bg);border:1px solid var(--bd);border-radius:4px;padding:1px 6px;cursor:pointer}
-.kbd-hint:hover{border-color:var(--ac);color:var(--fg)}
+.icon-btn{font-size:12px;line-height:1;color:var(--mut);background:var(--bg);border:1px solid var(--bd);border-radius:5px;padding:3px 7px;cursor:pointer}
+.icon-btn:hover{border-color:var(--ac);color:var(--fg)}
 .row{display:flex;gap:6px;flex-wrap:wrap}
+.ctl-actions button{flex:1}
 
 button,input[type=search]{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 10px}
 button{cursor:pointer}
@@ -38,10 +40,26 @@ input[type=search]{width:100%}
 
 .scroll{overflow:auto;flex:1;min-height:0;padding:8px 6px}
 .sec{font-size:11px;letter-spacing:.06em;color:var(--mut);padding:8px 8px 4px;text-transform:uppercase}
+.sec-row{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 4px;font-size:11px;letter-spacing:.06em;color:var(--mut);text-transform:uppercase}
+.sec-row[hidden]{display:none}
+.sec-act{border:0;background:none;color:var(--mut);font-size:11px;padding:0 4px;border-radius:4px}
+.sec-act:hover{color:var(--ac);background:var(--sel)}
+
 details{margin-left:10px}
 summary{cursor:pointer;padding:3px 6px;font-size:13px;color:var(--mut);border-radius:4px;list-style-position:inside}
 summary:hover{background:var(--sel)}
-.item{display:block;width:100%;text-align:left;border:0;background:none;padding:4px 8px;border-radius:4px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.item-row{display:flex;align-items:center;gap:2px;border-radius:4px}
+.item-row:hover{background:var(--sel)}
+.item-row .item{flex:1;min-width:0}
+.item-row .item:hover{background:none}
+.item-row .item-del{opacity:0;border:0;background:none;color:var(--mut);font-size:12px;padding:2px 6px;border-radius:4px;flex-shrink:0}
+.item-row:hover .item-del,.item-row:focus-within .item-del{opacity:1}
+.item-row .item-del:hover{color:var(--fg);background:var(--bd)}
+
+.item{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:0;background:none;padding:4px 8px;border-radius:4px;font-size:13px;overflow:hidden}
+.item-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.item-tag{font-size:10px;color:var(--mut);border:1px solid var(--bd);border-radius:3px;padding:0 4px;flex-shrink:0}
 .item:hover{background:var(--sel)}
 .item.on{background:var(--sel);color:var(--ac);font-weight:600}
 
@@ -56,6 +74,12 @@ button.pri.kbd-focus{outline-offset:2px}
 .note{font-size:11px;color:var(--mut);padding:8px 12px;border-top:1px solid var(--bd)}
 main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .bar{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--bd);font-size:13px;color:var(--mut)}
+#path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#cacheBadge{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex-shrink:0}
+#cacheBadge[hidden]{display:none}
+.badge-cache{font-size:11px;color:var(--mut);background:var(--panel);border:1px solid var(--bd);border-radius:999px;padding:1px 8px}
+.badge-btn{font-size:11px;padding:1px 8px;border-radius:999px}
+
 #menu{display:none}
 #sideToggle{padding:2px 8px;font-size:12px}
 #scroller{overflow:auto;flex:1;padding:24px 32px 64px;outline:none}
@@ -63,11 +87,13 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 #doc h1,#doc h2{border-bottom:1px solid var(--bd);padding-bottom:.3em}
 #doc h1,#doc h2,#doc h3,#doc h4{line-height:1.3;margin:1.6em 0 .6em;scroll-margin-top:12px}
 #doc a{color:var(--ac)}
+#doc a.ctx-missing-link{text-decoration-style:dashed}
 #doc code{background:var(--code);padding:.15em .4em;border-radius:4px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
 #doc pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow:auto}
 #doc pre code{background:none;padding:0}
 #doc blockquote{margin:1em 0;padding:0 1em;color:var(--mut);border-left:4px solid var(--bd)}
 #doc img{max-width:100%}
+#doc img.ctx-missing-img{display:inline-block;padding:6px 10px;border:1px dashed var(--bd);border-radius:6px;color:var(--mut);font-size:12px}
 #doc hr{border:0;border-top:1px solid var(--bd);margin:2em 0}
 .tw{overflow-x:auto;margin:1em 0}
 #doc table{border-collapse:collapse;width:100%}
@@ -79,11 +105,24 @@ mjx-container[jax="SVG"]>svg{overflow:visible;min-height:1px;min-width:1px}
 mjx-container[jax="SVG"][display="true"]{display:block;text-align:center;margin:1em 0;overflow-x:auto;max-width:100%;padding:2px 0}
 mjx-assistive-mml{display:none!important}
 
-.empty{color:var(--mut);text-align:center;margin-top:20vh}
+/* Context 擴大提示條 */
+.ctx-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;margin:0 0 18px;background:var(--panel);border:1px solid var(--bd);border-left:3px solid var(--ac);border-radius:8px;font-size:13px}
+.ctx-banner-msg{flex:1;min-width:200px;color:var(--fg)}
+.ctx-banner-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+
+/* 歡迎空狀態與提示框 */
+.empty-box{max-width:460px;margin:18vh auto 0;text-align:center;color:var(--mut)}
+.empty-box p{margin:0 0 14px;font-size:14px}
+.empty-box .row{justify-content:center}
 .prompt-box{max-width:480px;margin:16vh auto 0;padding:20px 24px;background:var(--panel);border:1px solid var(--bd);border-radius:10px;text-align:left}
 .prompt-box h2{margin:0 0 8px;font-size:16px;border:0!important;padding:0!important}
 .prompt-box p{margin:0 0 14px;font-size:13px;color:var(--mut)}
 .prompt-box .row{justify-content:flex-end}
+
+/* 拖放覆蓋層 */
+.drop-overlay{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:30;pointer-events:none}
+.drop-overlay[hidden]{display:none}
+.drop-card{padding:24px 32px;background:var(--panel);color:var(--fg);border:2px dashed var(--ac);border-radius:12px;font-size:15px;box-shadow:0 12px 32px #0005}
 
 /* 快捷鍵說明彈窗 */
 .modal-backdrop{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}

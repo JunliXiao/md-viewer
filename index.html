@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Markdown + Mermaid 資料夾閱讀器</title>
+<title>Markdown 閱讀器</title>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -13,32 +13,50 @@
     <div class="ctl">
       <div class="ctl-head">
         <h1>📄 Markdown 閱讀器</h1>
-        <button class="kbd-hint" id="kbdHelpBtn" title="快捷鍵說明 (?)">?</button>
+        <div class="ctl-icons">
+          <button class="icon-btn" id="themeBtn" title="切換亮色／暗色主題" aria-label="切換主題">🌙</button>
+          <button class="icon-btn" id="kbdHelpBtn" title="快捷鍵說明 (?)" aria-label="快捷鍵說明">?</button>
+        </div>
       </div>
-      <div class="row">
-        <button class="pri" id="pickBtn">選擇資料夾</button>
-        <button id="sampleBtn">載入範例</button>
-        <button id="themeBtn">主題</button>
+      <div class="row ctl-actions">
+        <button class="pri" id="pickFileBtn">開啟檔案</button>
+        <button id="pickBtn">開啟資料夾</button>
       </div>
+      <input type="file" id="pickFile" accept=".md,.markdown,text/markdown,text/plain" multiple hidden>
       <input type="file" id="pick" webkitdirectory multiple hidden>
       <input type="search" id="q" placeholder="搜尋檔名… (/ 或 Ctrl/⌘+K)">
     </div>
     <div class="scroll">
-      <div class="sec">檔案目錄</div><div id="tree"></div>
-      <div class="sec">本頁大綱</div><div id="toc" class="toc"></div>
+      <div class="sec-row" id="readingSec" hidden>
+        <span>閱讀清單</span>
+        <button class="sec-act" id="clearListBtn" title="清空閱讀清單">清空</button>
+      </div>
+      <div id="readingList"></div>
+      <div class="sec-row" id="folderSec" hidden>
+        <span>資料夾 Context</span>
+        <button class="sec-act" id="clearFolderBtn" title="移除已載入資料夾">移除</button>
+      </div>
+      <div id="tree"></div>
+      <div class="sec">本頁大綱</div>
+      <div id="toc" class="toc"></div>
     </div>
-    <div class="note">檔案只在瀏覽器本機讀取，不會上傳。支援 .md / .markdown、```mermaid 區塊、LaTeX 公式，相對連結與圖片。按 ? 查看快捷鍵。</div>
+    <div class="note">本機離線讀取，不會上傳。支援拖放 .md 檔或資料夾、Mermaid、LaTeX。按 ? 查看快捷鍵。</div>
   </aside>
   <main>
     <div class="bar">
       <button id="menu" aria-label="開啟目錄">☰</button>
       <button id="sideToggle" title="收合/展開側邊欄 ([)">⇤</button>
       <span id="path">尚未開啟檔案</span>
+      <span id="cacheBadge" hidden></span>
     </div>
     <div id="scroller" tabindex="-1">
-      <article id="doc"><p class="empty">請按「選擇資料夾」，或先載入範例。</p></article>
+      <article id="doc"></article>
     </div>
   </main>
+</div>
+
+<div class="drop-overlay" id="dropOverlay" hidden>
+  <div class="drop-card">放開以載入 <strong>.md 檔案</strong>（加入閱讀清單）或 <strong>資料夾</strong>（加入 Context）</div>
 </div>
 
 <div class="modal-backdrop" id="kbdModal" hidden>

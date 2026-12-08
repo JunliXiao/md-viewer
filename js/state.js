@@ -3,6 +3,9 @@
 
   const STORE_KEY = "mdViewer.lastDir";
   const DB_NAME = "md-viewer-db";
+  const SNAPSHOT_KEY = "readingListSnapshot";
+  const HANDLES_KEY = "readingListHandles";
+  const MAX_CACHE_BYTES = 5 * 1024 * 1024;
   const F = "`".repeat(3);
 
   const SAMPLE = [
@@ -35,14 +38,17 @@
   ].join("\n");
 
   const state = {
-    files: new Map(),
+    readingList: new Map(), // id ("single:<name>") -> entry
+    folderFiles: new Map(), // relativePath -> entry
     cur: null,
     isSample: false,
+    objectUrls: [],
     // 鍵盤導航狀態
     zone: null,        // "ctl" | "tree" | null
     ctlIndex: 0,
     treeCursorEl: null,
-    tocIndex: -1
+    tocIndex: -1,
+    tocLockUntil: 0
   };
 
   const $ = s => document.querySelector(s);
@@ -97,6 +103,10 @@
         await readDirHandle(entry, p, map);
       } else if (entry.kind === "file") {
         map.set(p, {
+          id: p,
+          name,
+          kind: "folder",
+          cached: false,
           getFile: () => entry.getFile(),
           text: async () => (await entry.getFile()).text()
         });
@@ -105,9 +115,259 @@
     return map;
   }
 
+  function readFsEntry(fsEntry, prefix = "", map = new Map()) {
+    return new Promise(resolve => {
+      if (!fsEntry) return resolve(map);
+      if (fsEntry.isFile) {
+        const p = prefix ? prefix + "/" + fsEntry.name : fsEntry.name;
+        fsEntry.file(f => {
+          map.set(p, {
+            id: p,
+            name: fsEntry.name,
+            kind: "folder",
+            cached: false,
+            file: f,
+            text: () => f.text()
+          });
+          resolve(map);
+        }, () => resolve(map));
+      } else if (fsEntry.isDirectory) {
+        if (fsEntry.name === "node_modules" || fsEntry.name === ".git") return resolve(map);
+        const dirPath = prefix ? prefix + "/" + fsEntry.name : fsEntry.name;
+        const reader = fsEntry.createReader();
+        const all = [];
+        const readBatch = () => {
+          reader.readEntries(async entries => {
+            if (!entries.length) {
+              for (const child of all) await readFsEntry(child, dirPath, map);
+              resolve(map);
+              return;
+            }
+            all.push(...entries);
+            readBatch();
+          }, () => resolve(map));
+        };
+        readBatch();
+      } else {
+        resolve(map);
+      }
+    });
+  }
+
+  function normalizeHref(raw) {
+    let s = (raw || "").trim();
+    let hash = "";
+    const hashIdx = s.indexOf("#");
+    if (hashIdx >= 0) {
+      hash = s.slice(hashIdx);
+      s = s.slice(0, hashIdx);
+    }
+    const qIdx = s.indexOf("?");
+    if (qIdx >= 0) s = s.slice(0, qIdx);
+    try { s = decodeURIComponent(s); } catch {}
+    s = s.replace(/\\/g, "/");
+    return { path: s, hash };
+  }
+
+  function resolveAgainstBase(basePath, relPath) {
+    try {
+      const encodedBase = basePath.split("/").map(encodeURIComponent).join("/");
+      const u = new URL(relPath, "http://x/" + encodedBase);
+      return decodeURIComponent(u.pathname.slice(1));
+    } catch {
+      return "";
+    }
+  }
+
+  function stripToSuffix(p) {
+    let clean = p.replace(/^[a-zA-Z]:\//, "").replace(/^\/+/, "");
+    while (clean.startsWith("./")) clean = clean.slice(2);
+    while (clean.startsWith("../")) clean = clean.slice(3);
+    return clean;
+  }
+
+  const ctx = {
+    getEntry(id) {
+      if (!id) return null;
+      return state.readingList.get(id) || state.folderFiles.get(id) || null;
+    },
+
+    has(id) {
+      return state.readingList.has(id) || state.folderFiles.has(id);
+    },
+
+    async addSingleFile(file, handle = null) {
+      const id = "single:" + file.name;
+      const textContent = await file.text();
+      const entry = {
+        id,
+        name: file.name,
+        kind: "single",
+        cached: false,
+        cachedAt: Date.now(),
+        lastModified: file.lastModified || 0,
+        file,
+        handle: handle || null,
+        cachedText: textContent.length <= MAX_CACHE_BYTES ? textContent : null,
+        text: async () => textContent
+      };
+      state.readingList.set(id, entry);
+      state.isSample = false;
+      await ctx.saveSnapshot();
+      return id;
+    },
+
+    async refreshSingleEntry(id) {
+      const entry = state.readingList.get(id);
+      if (!entry || !entry.handle) return false;
+      try {
+        let perm = await entry.handle.queryPermission({ mode: "read" });
+        if (perm !== "granted") perm = await entry.handle.requestPermission({ mode: "read" });
+        if (perm !== "granted") return false;
+        const file = await entry.handle.getFile();
+        await ctx.addSingleFile(file, entry.handle);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    async removeReadingItem(id) {
+      state.readingList.delete(id);
+      if (state.cur === id) state.cur = null;
+      await ctx.saveSnapshot();
+    },
+
+    async clearReadingList() {
+      if (state.cur && state.readingList.has(state.cur)) state.cur = null;
+      state.readingList.clear();
+      await ctx.saveSnapshot();
+    },
+
+    mountFolder(map, opts = {}) {
+      if (opts.replace) state.folderFiles.clear();
+      for (const [k, v] of map.entries()) {
+        state.folderFiles.set(k, v);
+      }
+    },
+
+    clearFolders() {
+      if (state.cur && state.folderFiles.has(state.cur) && !state.readingList.has(state.cur)) {
+        state.cur = null;
+      }
+      state.folderFiles.clear();
+    },
+
+    resolveRelative(currentId, rawHref) {
+      const { path: relPath, hash } = normalizeHref(rawHref);
+      if (!relPath) return { id: null, entry: null, hash, raw: rawHref };
+
+      const curEntry = ctx.getEntry(currentId);
+
+      // 1. 目前文件本身就在已載入資料夾中：先做精確相對路徑解析
+      if (curEntry && curEntry.kind === "folder") {
+        const direct = resolveAgainstBase(currentId, relPath);
+        if (direct && state.folderFiles.has(direct)) {
+          return { id: direct, entry: state.folderFiles.get(direct), hash, raw: rawHref };
+        }
+      }
+
+      // 2. 若目前是單檔，但已載入資料夾中有同名檔案：以該檔案路徑為錨點解析相對路徑
+      if (curEntry && curEntry.kind === "single" && state.folderFiles.size) {
+        const curNameLower = curEntry.name.toLowerCase();
+        for (const [fPath, fEntry] of state.folderFiles.entries()) {
+          if (fEntry.name.toLowerCase() === curNameLower) {
+            const anchored = resolveAgainstBase(fPath, relPath);
+            if (anchored && state.folderFiles.has(anchored)) {
+              return { id: anchored, entry: state.folderFiles.get(anchored), hash, raw: rawHref };
+            }
+          }
+        }
+      }
+
+      // 3. 退回：在已載入資料夾中以尾段路徑比對（支援單檔或跨層資源）
+      const suffix = stripToSuffix(relPath);
+      if (suffix) {
+        const suffixLower = suffix.toLowerCase();
+        const slashSuffix = "/" + suffixLower;
+        for (const [fPath, fEntry] of state.folderFiles.entries()) {
+          const pLower = fPath.toLowerCase();
+          if (pLower === suffixLower || pLower.endsWith(slashSuffix)) {
+            return { id: fPath, entry: fEntry, hash, raw: rawHref };
+          }
+        }
+
+        // 4. 若目標是 .md，檢查是否已在單檔閱讀清單中
+        const baseName = suffix.split("/").pop().toLowerCase();
+        if (isMd(baseName)) {
+          for (const [rId, rEntry] of state.readingList.entries()) {
+            if (rEntry.name.toLowerCase() === baseName) {
+              return { id: rId, entry: rEntry, hash, raw: rawHref };
+            }
+          }
+        }
+      }
+
+      return { id: null, entry: null, hash, raw: rawHref };
+    },
+
+    async saveSnapshot() {
+      const items = [];
+      const handles = {};
+      for (const [id, entry] of state.readingList.entries()) {
+        if (entry.kind !== "single") continue;
+        if (typeof entry.cachedText === "string") {
+          items.push({
+            id,
+            name: entry.name,
+            text: entry.cachedText,
+            lastModified: entry.lastModified || 0,
+            cachedAt: entry.cachedAt || Date.now()
+          });
+        }
+        if (entry.handle) handles[id] = entry.handle;
+      }
+      const curSingle = state.cur && state.readingList.has(state.cur) ? state.cur : null;
+      try {
+        await idbSet(SNAPSHOT_KEY, { cur: curSingle, items });
+      } catch {}
+      try {
+        if (Object.keys(handles).length) await idbSet(HANDLES_KEY, handles);
+      } catch {}
+    },
+
+    async loadSnapshot() {
+      let snap = null;
+      let handles = {};
+      try { snap = await idbGet(SNAPSHOT_KEY); } catch {}
+      try { handles = (await idbGet(HANDLES_KEY)) || {}; } catch {}
+      if (!snap || !Array.isArray(snap.items) || !snap.items.length) return null;
+
+      for (const item of snap.items) {
+        const handle = handles[item.id] || null;
+        state.readingList.set(item.id, {
+          id: item.id,
+          name: item.name,
+          kind: "single",
+          cached: true,
+          cachedAt: item.cachedAt || 0,
+          lastModified: item.lastModified || 0,
+          file: null,
+          handle,
+          cachedText: item.text,
+          text: async () => item.text
+        });
+      }
+      return snap.cur && state.readingList.has(snap.cur)
+        ? snap.cur
+        : snap.items[0].id;
+    }
+  };
+
   global.MDV = {
     SAMPLE,
     state,
+    ctx,
     $,
     root,
     isDark,
@@ -116,6 +376,7 @@
     setLastMeta,
     idbGet,
     idbSet,
-    readDirHandle
+    readDirHandle,
+    readFsEntry
   };
 })(window);

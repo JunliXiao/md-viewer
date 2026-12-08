@@ -56,10 +56,22 @@
     }
   }
 
+  function lockTocSync(ms = 800) {
+    MDV.state.tocLockUntil = performance.now() + ms;
+  }
+
+  function unlockTocSync() {
+    MDV.state.tocLockUntil = 0;
+  }
+
   function syncTocHighlight(index) {
     const tocLinks = document.querySelectorAll("#toc a");
     MDV.state.tocIndex = index;
-    tocLinks.forEach((a, i) => a.classList.toggle("on", i === index));
+    tocLinks.forEach((a, i) => {
+      const on = i === index;
+      a.classList.toggle("on", on);
+      if (on) a.scrollIntoView({ block: "nearest" });
+    });
   }
 
   function computeActiveTocIndex() {
@@ -75,19 +87,115 @@
     return active;
   }
 
-  async function openFile(path, hash) {
-    const { state, $, isDark, setLastMeta } = MDV;
-    const entry = state.files.get(path);
-    if (!entry) return;
-    state.cur = path;
-    if (!state.isSample) setLastMeta({ lastFile: path });
+  function revokeObjectUrls() {
+    for (const u of MDV.state.objectUrls) {
+      try { URL.revokeObjectURL(u); } catch {}
+    }
+    MDV.state.objectUrls = [];
+  }
 
+  function updateHeaderBar(id, entry) {
+    const { $ } = MDV;
+    const pathEl = $("#path");
+    const badgeEl = $("#cacheBadge");
+    if (pathEl) pathEl.textContent = entry.kind === "single" ? entry.name : id;
+    if (!badgeEl) return;
+
+    badgeEl.innerHTML = "";
+    if (entry.cached) {
+      badgeEl.hidden = false;
+      const label = document.createElement("span");
+      label.className = "badge-cache";
+      label.textContent = "快取快照";
+      label.title = entry.handle
+        ? "從瀏覽器快取恢復，點擊右側按鈕可重新讀取硬碟原檔"
+        : "從瀏覽器快取恢復；重新開啟或拖放原檔即可更新";
+      badgeEl.append(label);
+
+      if (entry.handle) {
+        const refBtn = document.createElement("button");
+        refBtn.className = "badge-btn";
+        refBtn.textContent = "↻ 重新讀取";
+        refBtn.onclick = async () => {
+          const ok = await MDV.ctx.refreshSingleEntry(id);
+          if (ok) {
+            if (MDV.renderSidebar) MDV.renderSidebar();
+            openFile(id);
+          }
+        };
+        badgeEl.append(refBtn);
+      }
+    } else {
+      badgeEl.hidden = true;
+    }
+  }
+
+  function buildContextBanner(opts) {
+    const banner = document.createElement("div");
+    banner.className = "ctx-banner";
+
+    const msg = document.createElement("span");
+    msg.className = "ctx-banner-msg";
+    msg.textContent = opts.message;
+
+    const actions = document.createElement("div");
+    actions.className = "ctx-banner-actions";
+
+    const expandBtn = document.createElement("button");
+    expandBtn.className = "pri";
+    expandBtn.textContent = "選取資料夾加入 Context";
+    expandBtn.onclick = () => {
+      if (MDV.expandContext) MDV.expandContext(opts.expandOpts || {});
+    };
+    actions.append(expandBtn);
+
+    if (opts.allowSinglePick) {
+      const pickOne = document.createElement("button");
+      pickOne.textContent = "改選單檔開啟";
+      pickOne.onclick = () => {
+        if (MDV.triggerPickFiles) MDV.triggerPickFiles();
+      };
+      actions.append(pickOne);
+    }
+
+    const closeBtn = document.createElement("button");
+    closeBtn.className = "icon-btn";
+    closeBtn.setAttribute("aria-label", "關閉提示");
+    closeBtn.textContent = "✕";
+    closeBtn.onclick = () => banner.remove();
+    actions.append(closeBtn);
+
+    banner.append(msg, actions);
+    return banner;
+  }
+
+  function showContextBanner(opts) {
+    const doc = MDV.$("#doc");
+    if (!doc) return;
+    doc.querySelectorAll(".ctx-banner").forEach(el => el.remove());
+    const banner = buildContextBanner(opts);
+    doc.prepend(banner);
+    MDV.$("#scroller").scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function openFile(id, hash) {
+    const { state, ctx, $, isDark, isMd, setLastMeta } = MDV;
+    const entry = ctx.getEntry(id);
+    if (!entry) return;
+
+    state.cur = id;
+    if (!state.isSample) {
+      if (entry.kind === "folder") setLastMeta({ lastFile: id });
+      else if (entry.kind === "single") ctx.saveSnapshot();
+    }
+
+    revokeObjectUrls();
     const text = await entry.text();
     const doc = $("#doc");
     const { html, maths } = renderMarkdown(text);
     doc.innerHTML = html;
     hydrateMath(doc, maths);
-    $("#path").textContent = path;
+    updateHeaderBar(id, entry);
     if (MDV.markActive) MDV.markActive();
 
     // tables scroll inside their own container
@@ -104,8 +212,8 @@
     const used = new Set();
     const headings = [...doc.querySelectorAll("h1,h2,h3,h4")];
     headings.forEach((h, idx) => {
-      let id = slug(h.textContent) || "h", n = id, i = 1;
-      while (used.has(n)) n = id + "-" + i++;
+      let hid = slug(h.textContent) || "h", n = hid, i = 1;
+      while (used.has(n)) n = hid + "-" + i++;
       used.add(n);
       h.id = n;
       const a = document.createElement("a");
@@ -114,6 +222,7 @@
       a.style.paddingLeft = (8 + (+h.tagName[1] - 1) * 12) + "px";
       a.onclick = e => {
         e.preventDefault();
+        lockTocSync(800);
         h.scrollIntoView({ behavior: "smooth" });
         syncTocHighlight(idx);
         $("#side").classList.remove("open");
@@ -121,13 +230,10 @@
       toc.append(a);
     });
 
-    // links & images
-    const resolve = h => {
-      const u = new URL(h, "http://x/" + path.split("/").map(encodeURIComponent).join("/"));
-      return { p: decodeURIComponent(u.pathname.slice(1)), hash: u.hash };
-    };
+    // links via FileContext
     doc.querySelectorAll("a[href]").forEach(a => {
       const h = a.getAttribute("href");
+      if (!h) return;
       if (/^(https?:|mailto:)/i.test(h)) {
         a.target = "_blank";
         a.rel = "noopener noreferrer";
@@ -138,19 +244,58 @@
           t && t.scrollIntoView({ behavior: "smooth" });
         };
       } else {
-        const r = resolve(h);
-        if (state.files.has(r.p)) {
-          a.onclick = e => { e.preventDefault(); openFile(r.p, r.hash); };
+        const r = ctx.resolveRelative(id, h);
+        if (r.id && r.entry) {
+          a.onclick = e => {
+            e.preventDefault();
+            openFile(r.id, r.hash);
+          };
+        } else {
+          a.classList.add("ctx-missing-link");
+          a.title = "找不到此檔案（超出目前授權範圍），點擊以擴大 Context";
+          a.onclick = e => {
+            e.preventDefault();
+            const isMdLink = isMd(h.split(/[?#]/)[0]);
+            showContextBanner({
+              message: "找不到連結「" + h + "」（超出目前授權範圍）。可選取包含它的資料夾加入 Context。",
+              allowSinglePick: isMdLink,
+              expandOpts: { pendingHref: h, sourceId: id }
+            });
+          };
         }
       }
     });
+
+    // images via FileContext
+    const missingImages = [];
     for (const img of doc.querySelectorAll("img[src]")) {
       const s = img.getAttribute("src");
-      if (/^(https?:|data:)/i.test(s)) continue;
-      const e = state.files.get(resolve(s).p);
-      if (!e) continue;
-      const f = e.file || (e.getFile && await e.getFile());
-      if (f) img.src = URL.createObjectURL(f);
+      if (!s || /^(https?:|data:|blob:)/i.test(s)) continue;
+      const r = ctx.resolveRelative(id, s);
+      if (r.entry) {
+        const f = r.entry.file || (r.entry.getFile && await r.entry.getFile());
+        if (f) {
+          const url = URL.createObjectURL(f);
+          state.objectUrls.push(url);
+          img.src = url;
+          continue;
+        }
+      }
+      missingImages.push(s);
+      img.classList.add("ctx-missing-img");
+      img.title = "找不到本地圖片（超出目前 Context）：" + s;
+    }
+
+    if (missingImages.length) {
+      const sample = missingImages[0];
+      const msg = missingImages.length === 1
+        ? "本地圖片「" + sample + "」超出目前授權範圍，選取所屬資料夾加入 Context 即可顯示。"
+        : "此文件有 " + missingImages.length + " 張本地圖片超出目前授權範圍（如「" + sample + "」），選取所屬資料夾加入 Context 即可顯示。";
+      doc.prepend(buildContextBanner({
+        message: msg,
+        allowSinglePick: false,
+        expandOpts: { sourceId: id }
+      }));
     }
 
     // mermaid
@@ -181,6 +326,9 @@
   }
 
   MDV.openFile = openFile;
+  MDV.showContextBanner = showContextBanner;
   MDV.syncTocHighlight = syncTocHighlight;
   MDV.computeActiveTocIndex = computeActiveTocIndex;
+  MDV.lockTocSync = lockTocSync;
+  MDV.unlockTocSync = unlockTocSync;
 })(window);

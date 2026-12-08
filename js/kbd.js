@@ -2,7 +2,7 @@
   "use strict";
 
   const MDV = global.MDV;
-  const CTL_SELECTORS = ["#pickBtn", "#sampleBtn", "#themeBtn", "#q"];
+  const CTL_SELECTORS = ["#pickFileBtn", "#pickBtn", "#themeBtn", "#q"];
 
   function clearFocusHighlight() {
     document.querySelectorAll(".kbd-focus").forEach(el => el.classList.remove("kbd-focus"));
@@ -28,7 +28,12 @@
 
   function getVisibleTreeNodes() {
     const nodes = [];
+    const readingBox = MDV.$("#readingList");
+    if (readingBox) {
+      readingBox.querySelectorAll("button.item").forEach(btn => nodes.push(btn));
+    }
     const walk = container => {
+      if (!container) return;
       for (const child of container.children) {
         if (child.matches("button.item")) {
           nodes.push(child);
@@ -57,7 +62,7 @@
     if (!nodes.length) return;
     let idx = nodes.indexOf(MDV.state.treeCursorEl);
     if (idx === -1) {
-      const active = MDV.$("#tree .item.on");
+      const active = MDV.$("#readingList .item.on, #tree .item.on");
       idx = active ? nodes.indexOf(active) : -1;
     }
     const next = idx === -1
@@ -96,7 +101,13 @@
       ? MDV.state.treeCursorEl
       : nodes[0];
     if (cur.tagName !== "SUMMARY") {
-      setTreeCursor(cur);
+      if (cur.classList.contains("item")) {
+        setTreeCursor(cur);
+        MDV.openFile(cur.dataset.path);
+        focusScroller();
+      } else {
+        setTreeCursor(cur);
+      }
       return;
     }
     const details = cur.parentElement;
@@ -134,15 +145,15 @@
   function moveToc(delta) {
     const links = [...document.querySelectorAll("#toc a")];
     if (!links.length) return;
-    const current = MDV.computeActiveTocIndex();
-    const base = MDV.state.tocIndex >= 0 ? current : 0;
+    const base = MDV.state.tocIndex >= 0 ? MDV.state.tocIndex : Math.max(0, MDV.computeActiveTocIndex());
     const next = Math.max(0, Math.min(links.length - 1, base + delta));
     const target = links[next];
     if (!target) return;
     const id = target.getAttribute("href").slice(1);
     const h = document.getElementById(id);
-    if (h) h.scrollIntoView({ behavior: "smooth" });
+    if (MDV.lockTocSync) MDV.lockTocSync(800);
     MDV.syncTocHighlight(next);
+    if (h) h.scrollIntoView({ behavior: "smooth" });
     focusScroller();
   }
 
@@ -169,7 +180,7 @@
     { group: "控制列導航", keys: "Q / E", desc: "左右選擇上方控制項（按鈕／搜尋框）", match: e => e.code === "KeyQ" || e.code === "KeyE", run: e => setCtlFocus(MDV.state.zone === "ctl" ? MDV.state.ctlIndex + (e.code === "KeyQ" ? -1 : 1) : 0) },
     { group: "控制列導航", keys: "Enter", desc: "觸發選中的控制項，或開啟選中的 .md 檔", match: e => e.key === "Enter", run: () => triggerEnter() },
     { group: "檔案目錄導航", keys: "W / S", desc: "在檔案目錄中上下移動游標", match: e => e.code === "KeyW" || e.code === "KeyS", run: e => moveTree(e.code === "KeyW" ? -1 : 1) },
-    { group: "檔案目錄導航", keys: "A / D", desc: "收合（退出）或展開（進入）資料夾", match: e => e.code === "KeyA" || e.code === "KeyD", run: e => (e.code === "KeyA" ? treeExitDir() : treeEnterDir()) },
+    { group: "檔案目錄導航", keys: "A / D", desc: "收合資料夾，或展開資料夾／開啟選中的 .md 檔", match: e => e.code === "KeyA" || e.code === "KeyD", run: e => (e.code === "KeyA" ? treeExitDir() : treeEnterDir()) },
     { group: "本頁大綱與閱讀", keys: "F / V", desc: "跳至上一個／下一個大綱標題（免按 Enter）", match: e => e.code === "KeyF" || e.code === "KeyV", run: e => moveToc(e.code === "KeyF" ? -1 : 1) },
     { group: "本頁大綱與閱讀", keys: "↑ ↓ ← →", desc: "瀏覽器原生捲動文章（不被快捷鍵攔截）", match: () => false, run: () => {} },
     { group: "介面與搜尋", keys: "/ 或 Ctrl/⌘+K", desc: "快速跳至檔名搜尋框", match: e => e.code === "Slash" && !e.shiftKey, run: () => MDV.$("#q").focus() },
