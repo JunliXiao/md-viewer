@@ -59,6 +59,7 @@ summary:hover{background:var(--sel)}
 
 .item{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:0;background:none;padding:4px 8px;border-radius:4px;font-size:13px;overflow:hidden}
 .item-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.item-sub{font-size:11px;color:var(--mut);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}
 .item-tag{font-size:10px;color:var(--mut);border:1px solid var(--bd);border-radius:3px;padding:0 4px;flex-shrink:0}
 .item:hover{background:var(--sel)}
 .item.on{background:var(--sel);color:var(--ac);font-weight:600}
@@ -79,6 +80,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 #cacheBadge[hidden]{display:none}
 .badge-cache{font-size:11px;color:var(--mut);background:var(--panel);border:1px solid var(--bd);border-radius:999px;padding:1px 8px}
 .badge-btn{font-size:11px;padding:1px 8px;border-radius:999px}
+.badge-btn.on{border-color:var(--ac);color:var(--ac);background:var(--sel);font-weight:600}
 
 #menu{display:none}
 #sideToggle{padding:2px 8px;font-size:12px}

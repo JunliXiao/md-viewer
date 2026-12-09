@@ -5,6 +5,14 @@
   const { state, ctx, $, root, isDark, isMd, getLastMeta, setLastMeta, idbGet, idbSet, readDirHandle, readFsEntry } = MDV;
 
   let pendingContextExpand = null;
+  let liveTimer = 0;
+
+  function formatShortTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    const pad = n => String(n).padStart(2, "0");
+    return pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
 
   function markActive() {
     document.querySelectorAll(".item").forEach(b => b.classList.toggle("on", b.dataset.path === state.cur));
@@ -16,6 +24,7 @@
   }
 
   function renderEmptyWelcome() {
+    if (MDV.revokeObjectUrls) MDV.revokeObjectUrls();
     state.cur = null;
     $("#path").textContent = "尚未開啟檔案";
     const badge = $("#cacheBadge");
@@ -70,6 +79,13 @@
     span.textContent = label;
     b.append(span);
 
+    if (opts.sub) {
+      const sub = document.createElement("span");
+      sub.className = "item-sub";
+      sub.textContent = opts.sub;
+      b.append(sub);
+    }
+
     if (opts.cached) {
       const tag = document.createElement("span");
       tag.className = "item-tag";
@@ -94,13 +110,23 @@
     if (sec) sec.hidden = entries.length === 0;
     if (!entries.length) return;
 
-    const filtered = q ? entries.filter(e => e.name.toLowerCase().includes(q)) : entries;
+    const nameCounts = new Map();
+    for (const e of entries) nameCounts.set(e.name, (nameCounts.get(e.name) || 0) + 1);
+
+    const filtered = q ? entries.filter(e => e.name.toLowerCase().includes(q) || (e.subtitle && e.subtitle.toLowerCase().includes(q))) : entries;
     for (const entry of filtered) {
       const row = document.createElement("div");
       row.className = "item-row";
 
+      const isDup = nameCounts.get(entry.name) > 1;
+      const sub = isDup ? (entry.subtitle || formatShortTime(entry.cachedAt) || "另一份") : "";
+      const titleParts = [entry.name];
+      if (sub) titleParts.push(sub);
+      if (entry.cached) titleParts.push("快取快照");
+
       const btn = makeItemButton(entry.id, entry.name, {
-        title: entry.cached ? entry.name + "（快取快照）" : entry.name,
+        title: titleParts.join(" — "),
+        sub,
         cached: entry.cached
       });
 
@@ -494,10 +520,106 @@
     await initLastDirPrompt();
   }
 
+  function stopLiveWatch() {
+    if (liveTimer) {
+      clearTimeout(liveTimer);
+      liveTimer = 0;
+    }
+  }
+
+  async function checkLiveWatchOnce() {
+    if (!state.liveWatch || !state.cur) return;
+    const id = state.cur;
+    const entry = ctx.getEntry(id);
+    if (!entry || !entry.handle) return;
+
+    try {
+      const perm = await entry.handle.queryPermission({ mode: "read" });
+      if (perm !== "granted") return;
+      const file = await entry.handle.getFile();
+      if (typeof entry.lastModified !== "number" || typeof entry.size !== "number") {
+        entry.lastModified = file.lastModified;
+        entry.size = file.size;
+        return;
+      }
+      if (file.lastModified === entry.lastModified && file.size === entry.size) return;
+
+      if (entry.kind === "single") {
+        await ctx.addSingleFile(file, entry.handle);
+        renderSidebar();
+      } else {
+        entry.lastModified = file.lastModified;
+        entry.size = file.size;
+        entry.file = file;
+        entry.text = () => file.text();
+      }
+      if (state.cur === id) {
+        const scroller = $("#scroller");
+        const y = scroller ? scroller.scrollTop : 0;
+        await MDV.openFile(id);
+        if (scroller) scroller.scrollTop = y;
+      }
+    } catch {}
+  }
+
+  function scheduleLiveWatch() {
+    stopLiveWatch();
+    if (!state.liveWatch || document.hidden) return;
+    liveTimer = setTimeout(async () => {
+      liveTimer = 0;
+      await checkLiveWatchOnce();
+      scheduleLiveWatch();
+    }, 800);
+  }
+
+  async function toggleLiveWatch() {
+    const next = !state.liveWatch;
+    if (next && state.cur) {
+      const entry = ctx.getEntry(state.cur);
+      if (entry && entry.handle) {
+        try {
+          let perm = await entry.handle.queryPermission({ mode: "read" });
+          if (perm !== "granted") perm = await entry.handle.requestPermission({ mode: "read" });
+          if (perm !== "granted") return;
+          if (entry.cached && entry.kind === "single") {
+            const ok = await ctx.refreshSingleEntry(state.cur);
+            if (ok) {
+              renderSidebar();
+              const scroller = $("#scroller");
+              const y = scroller ? scroller.scrollTop : 0;
+              await MDV.openFile(state.cur);
+              if (scroller) scroller.scrollTop = y;
+            }
+          }
+        } catch {
+          return;
+        }
+      }
+    }
+    state.liveWatch = next;
+    if (state.cur && MDV.updateHeaderBar) {
+      const entry = ctx.getEntry(state.cur);
+      if (entry) MDV.updateHeaderBar(state.cur, entry);
+    }
+    if (state.liveWatch) scheduleLiveWatch();
+    else stopLiveWatch();
+  }
+
+  document.addEventListener("visibilitychange", async () => {
+    if (!state.liveWatch) return;
+    if (document.hidden) {
+      stopLiveWatch();
+    } else {
+      await checkLiveWatchOnce();
+      scheduleLiveWatch();
+    }
+  });
+
   MDV.markActive = markActive;
   MDV.renderSidebar = renderSidebar;
   MDV.triggerPickFiles = triggerPickFiles;
   MDV.expandContext = expandContext;
+  MDV.toggleLiveWatch = toggleLiveWatch;
 
   bindControls();
   if (MDV.initKeyboard) MDV.initKeyboard();

@@ -95,15 +95,21 @@
   }
 
   function updateHeaderBar(id, entry) {
-    const { $ } = MDV;
+    const { $, state } = MDV;
     const pathEl = $("#path");
     const badgeEl = $("#cacheBadge");
     if (pathEl) pathEl.textContent = entry.kind === "single" ? entry.name : id;
     if (!badgeEl) return;
 
     badgeEl.innerHTML = "";
+    const hasWatchable = Boolean(entry.handle);
+    if (!entry.cached && !hasWatchable) {
+      badgeEl.hidden = true;
+      return;
+    }
+
+    badgeEl.hidden = false;
     if (entry.cached) {
-      badgeEl.hidden = false;
       const label = document.createElement("span");
       label.className = "badge-cache";
       label.textContent = "快取快照";
@@ -125,8 +131,18 @@
         };
         badgeEl.append(refBtn);
       }
-    } else {
-      badgeEl.hidden = true;
+    }
+
+    if (hasWatchable) {
+      const watchBtn = document.createElement("button");
+      watchBtn.id = "liveWatchBtn";
+      watchBtn.className = "badge-btn" + (state.liveWatch ? " on" : "");
+      watchBtn.textContent = state.liveWatch ? "● 自動監聽中" : "○ 自動監聽";
+      watchBtn.title = "每 800ms 檢查硬碟原檔是否更新並自動重繪（保留捲動位置）";
+      watchBtn.onclick = () => {
+        if (MDV.toggleLiveWatch) MDV.toggleLiveWatch();
+      };
+      badgeEl.append(watchBtn);
     }
   }
 
@@ -326,6 +342,8 @@
   }
 
   MDV.openFile = openFile;
+  MDV.revokeObjectUrls = revokeObjectUrls;
+  MDV.updateHeaderBar = updateHeaderBar;
   MDV.showContextBanner = showContextBanner;
   MDV.syncTocHighlight = syncTocHighlight;
   MDV.computeActiveTocIndex = computeActiveTocIndex;

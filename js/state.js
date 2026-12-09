@@ -42,6 +42,7 @@
     folderFiles: new Map(), // relativePath -> entry
     cur: null,
     isSample: false,
+    liveWatch: false,
     objectUrls: [],
     // 鍵盤導航狀態
     zone: null,        // "ctl" | "tree" | null
@@ -107,6 +108,7 @@
           name,
           kind: "folder",
           cached: false,
+          handle: entry,
           getFile: () => entry.getFile(),
           text: async () => (await entry.getFile()).text()
         });
@@ -179,6 +181,20 @@
     }
   }
 
+  function extractH1(text) {
+    const m = String(text || "").match(/^#\s+(.+?)(?:\s+#+)?\s*$/m);
+    return m ? m[1].trim() : "";
+  }
+
+  function hashString(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+
   function stripToSuffix(p) {
     let clean = p.replace(/^[a-zA-Z]:\//, "").replace(/^\/+/, "");
     while (clean.startsWith("./")) clean = clean.slice(2);
@@ -197,15 +213,60 @@
     },
 
     async addSingleFile(file, handle = null) {
-      const id = "single:" + file.name;
       const textContent = await file.text();
+      const subtitle = extractH1(textContent);
+      const size = typeof file.size === "number" ? file.size : textContent.length;
+      let id = null;
+
+      // 1. 有 FileSystemFileHandle 時，用 isSameEntry 精準判斷是否為同一份硬碟原檔
+      if (handle && typeof handle.isSameEntry === "function") {
+        for (const [existingId, existing] of state.readingList.entries()) {
+          if (existing.handle && typeof existing.handle.isSameEntry === "function") {
+            try {
+              if (await existing.handle.isSameEntry(handle)) {
+                id = existingId;
+                break;
+              }
+            } catch {}
+          }
+        }
+      }
+
+      // 2. 無 handle（如 file:// 拖放）且同名：內容完全相同則去重更新，否則以雜湊區分並存
+      if (!id && !handle) {
+        for (const [existingId, existing] of state.readingList.entries()) {
+          if (existing.name !== file.name || existing.handle) continue;
+          const prevText = typeof existing.cachedText === "string"
+            ? existing.cachedText
+            : await existing.text();
+          if (prevText === textContent) {
+            id = existingId;
+            break;
+          }
+        }
+      }
+
+      if (!id) {
+        const baseId = "single:" + file.name;
+        if (!state.readingList.has(baseId)) {
+          id = baseId;
+        } else {
+          const sig = hashString(file.name + ":" + size + ":" + (file.lastModified || 0));
+          id = baseId + "#" + sig;
+          let seq = 2;
+          while (state.readingList.has(id)) id = baseId + "#" + sig + "-" + seq++;
+        }
+      }
+
       const entry = {
         id,
         name: file.name,
+        subtitle,
         kind: "single",
         cached: false,
         cachedAt: Date.now(),
         lastModified: file.lastModified || 0,
+        size,
         file,
         handle: handle || null,
         cachedText: textContent.length <= MAX_CACHE_BYTES ? textContent : null,
@@ -320,8 +381,10 @@
           items.push({
             id,
             name: entry.name,
+            subtitle: entry.subtitle || "",
             text: entry.cachedText,
             lastModified: entry.lastModified || 0,
+            size: entry.size || 0,
             cachedAt: entry.cachedAt || Date.now()
           });
         }
@@ -332,7 +395,7 @@
         await idbSet(SNAPSHOT_KEY, { cur: curSingle, items });
       } catch {}
       try {
-        if (Object.keys(handles).length) await idbSet(HANDLES_KEY, handles);
+        await idbSet(HANDLES_KEY, handles);
       } catch {}
     },
 
@@ -348,10 +411,12 @@
         state.readingList.set(item.id, {
           id: item.id,
           name: item.name,
+          subtitle: item.subtitle || extractH1(item.text),
           kind: "single",
           cached: true,
           cachedAt: item.cachedAt || 0,
           lastModified: item.lastModified || 0,
+          size: item.size || (item.text ? item.text.length : 0),
           file: null,
           handle,
           cachedText: item.text,
