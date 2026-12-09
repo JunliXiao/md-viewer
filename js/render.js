@@ -4,22 +4,45 @@
   const MDV = global.MDV;
   const slug = t => t.trim().toLowerCase().replace(/[^\w\u4e00-\u9fff]+/g, "-").replace(/^-|-$/g, "");
 
+  const CJK_RE = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/;
+  const PUNCT_RE = /[\p{P}\p{S}]/u;
+
   function renderMarkdown(text) {
     text = text.replace(/\r\n?/g, "\n");
     const maths = [];
-    const hold = (tex, display) => {
+    const codes = [];
+    const holdMath = (tex, display) => {
       const id = maths.length;
       maths.push({ tex, display });
       return "XMDMATH" + id + "X";
     };
+    const holdCode = code => {
+      const id = codes.length;
+      codes.push(code);
+      return "XMDCODE" + id + "X";
+    };
     const codeOrMath = /(^|\n)([`~]{3,})[^\n]*\n[\s\S]*?\n\2[ \t]*(?=\n|$)|(`+)[\s\S]*?\3|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(^|[^\\])\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$(?!\d)/g;
-    const masked = text.replace(codeOrMath, (m, _p1, _fence, _inline, b1, b2, i1, pre, i2) => {
-      if (b1 !== undefined) return hold(b1, true);
-      if (b2 !== undefined) return hold(b2, true);
-      if (i1 !== undefined) return hold(i1, false);
-      if (i2 !== undefined) return pre + hold(i2, false);
+    let masked = text.replace(codeOrMath, (m, _p1, fence, inline, b1, b2, i1, pre, i2) => {
+      if (b1 !== undefined) return holdMath(b1, true);
+      if (b2 !== undefined) return holdMath(b2, true);
+      if (i1 !== undefined) return holdMath(i1, false);
+      if (i2 !== undefined) return pre + holdMath(i2, false);
+      if (fence !== undefined || inline !== undefined) return holdCode(m);
       return m;
     });
+    // 修正 CommonMark 在 CJK 與全形／半形標點相鄰時（如「的**（...）**則」）無法辨識粗體的限制
+    masked = masked.replace(/\*\*((?:(?!\*\*).)+?)\*\*(?!\*)/g, (m, inner, offset, full) => {
+      const prev = offset > 0 ? full[offset - 1] : "";
+      if (prev === "\\" || prev === "*" || /^\s|\s$/.test(inner)) return m;
+      const next = full[offset + m.length] || "";
+      const first = inner[0];
+      const last = inner[inner.length - 1];
+      if ((CJK_RE.test(prev) && PUNCT_RE.test(first)) || (PUNCT_RE.test(last) && CJK_RE.test(next))) {
+        return "<strong>" + inner + "</strong>";
+      }
+      return m;
+    });
+    masked = masked.replace(/XMDCODE(\d+)X/g, (_, i) => codes[+i]);
     return { html: DOMPurify.sanitize(marked.parse(masked, { gfm: true })), maths };
   }
 
