@@ -182,9 +182,10 @@
 
     const expandBtn = document.createElement("button");
     expandBtn.className = "pri";
-    expandBtn.textContent = "選取資料夾加入 Context";
+    expandBtn.textContent = opts.primaryLabel || "選取資料夾加入 Context";
     expandBtn.onclick = () => {
-      if (MDV.expandContext) MDV.expandContext(opts.expandOpts || {});
+      if (opts.onPrimary) opts.onPrimary(banner);
+      else if (MDV.expandContext) MDV.expandContext(opts.expandOpts || {});
     };
     actions.append(expandBtn);
 
@@ -229,7 +230,39 @@
     }
 
     revokeObjectUrls();
-    const text = await entry.text();
+    let text = "";
+    let loaded = false;
+    try {
+      text = await entry.text();
+      loaded = true;
+    } catch (err) {
+      if (entry.handle && typeof entry.handle.requestPermission === "function") {
+        try {
+          const perm = await entry.handle.requestPermission({ mode: "read" });
+          if (perm === "granted") {
+            const f = await entry.handle.getFile();
+            entry.file = f;
+            entry.lastModified = f.lastModified;
+            entry.size = f.size;
+            entry.text = () => f.text();
+            text = await f.text();
+            loaded = true;
+          }
+        } catch {}
+      }
+      if (!loaded) {
+        console.warn("無法讀取檔案：", id, err);
+        showContextBanner({
+          message: "無法讀取「" + (entry.name || id) + "」（瀏覽器重開後檔案存取權限已失效）。請重新授權或選取資料夾以恢復 Context。",
+          primaryLabel: "恢復資料夾 Context",
+          onPrimary: () => {
+            if (MDV.recoverFolderContext) MDV.recoverFolderContext(id);
+            else if (MDV.expandContext) MDV.expandContext({ sourceId: id });
+          }
+        });
+        return;
+      }
+    }
     const doc = $("#doc");
     const { html, maths } = renderMarkdown(text);
     doc.innerHTML = html;

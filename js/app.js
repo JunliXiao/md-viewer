@@ -285,10 +285,8 @@
         const prev = getLastMeta();
         const preferred = !opts.expand && prev && prev.dirName === handle.name ? prev.lastFile : null;
         state.isSample = false;
-        if (!opts.expand) {
-          setLastMeta({ dirName: handle.name, lastFile: preferred });
-          try { await idbSet("dirHandle", handle); } catch {}
-        }
+        setLastMeta(opts.expand ? { dirName: handle.name } : { dirName: handle.name, lastFile: preferred });
+        try { await idbSet("dirHandle", handle); } catch {}
         const map = await readDirHandle(handle);
         pendingContextExpand = null;
         await applyMountedFolder(map, { ...opts, preferredFile: preferred });
@@ -303,6 +301,34 @@
 
   function expandContext(opts = {}) {
     triggerPickFolder({ ...opts, expand: true });
+  }
+
+  async function recoverFolderContext(targetId) {
+    let handle = null;
+    if (global.showDirectoryPicker) {
+      try { handle = await idbGet("dirHandle"); } catch {}
+    }
+    if (handle) {
+      try {
+        let perm = await handle.queryPermission({ mode: "read" });
+        if (perm !== "granted") perm = await handle.requestPermission({ mode: "read" });
+        if (perm === "granted") {
+          state.isSample = false;
+          const map = await readDirHandle(handle);
+          await applyMountedFolder(map, {
+            expand: Boolean(state.cur && state.readingList.has(state.cur)),
+            sourceId: state.cur,
+            preferredFile: targetId
+          });
+          if (targetId && ctx.has(targetId)) await MDV.openFile(targetId);
+          return true;
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    triggerPickFolder({ expand: Boolean(state.cur && state.readingList.has(state.cur)), sourceId: state.cur, preferredFile: targetId });
+    return false;
   }
 
   function bindDragAndDrop() {
@@ -515,6 +541,30 @@
     if (restoredId) {
       renderSidebar();
       await MDV.openFile(restoredId);
+
+      // 若之前有掛載過資料夾 Context，嘗試靜默恢復或提示一鍵重新授權
+      const meta = getLastMeta();
+      let dirHandle = null;
+      if (global.showDirectoryPicker) {
+        try { dirHandle = await idbGet("dirHandle"); } catch {}
+      }
+      const dirName = (dirHandle && dirHandle.name) || (meta && meta.dirName);
+      if (dirHandle) {
+        try {
+          const perm = await dirHandle.queryPermission({ mode: "read" });
+          if (perm === "granted") {
+            await applyMountedFolder(await readDirHandle(dirHandle), { expand: true, sourceId: restoredId });
+            return;
+          }
+        } catch {}
+      }
+      if (dirName) {
+        MDV.showContextBanner({
+          message: "偵測到上次掛載的資料夾 Context「" + dirName + "」，瀏覽器重開後需重新授權即可恢復存取。",
+          primaryLabel: dirHandle ? "恢復資料夾 Context" : "重新選取資料夾",
+          onPrimary: () => recoverFolderContext()
+        });
+      }
       return;
     }
     await initLastDirPrompt();
@@ -619,6 +669,7 @@
   MDV.renderSidebar = renderSidebar;
   MDV.triggerPickFiles = triggerPickFiles;
   MDV.expandContext = expandContext;
+  MDV.recoverFolderContext = recoverFolderContext;
   MDV.toggleLiveWatch = toggleLiveWatch;
 
   bindControls();
