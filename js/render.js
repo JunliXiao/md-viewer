@@ -398,6 +398,7 @@
   }
 
   MDV.openFile = openFile;
+  MDV.renderMarkdown = renderMarkdown;
   MDV.revokeObjectUrls = revokeObjectUrls;
   MDV.updateHeaderBar = updateHeaderBar;
   MDV.showContextBanner = showContextBanner;
