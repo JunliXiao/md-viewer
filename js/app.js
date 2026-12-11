@@ -361,22 +361,50 @@
       const dt = e.dataTransfer;
       if (!dt) return;
 
+      // 必須在任何 await 之前同步取出 files / items，否則非同步後瀏覽器會清空 dataTransfer
+      const rawFiles = dt.files ? [...dt.files] : [];
+      const fileItems = dt.items ? [...dt.items].filter(i => i.kind === "file") : [];
+      const handlePromises = fileItems
+        .filter(i => typeof i.getAsFileSystemHandle === "function")
+        .map(i => i.getAsFileSystemHandle().catch(() => null));
+      const fsEntries = fileItems
+        .map(i => (typeof i.webkitGetAsEntry === "function" ? i.webkitGetAsEntry() : null))
+        .filter(Boolean);
+
       const folderMap = new Map();
       const singleFiles = [];
 
-      if (dt.items && dt.items.length && dt.items[0].webkitGetAsEntry) {
-        const entries = [...dt.items].map(i => i.webkitGetAsEntry()).filter(Boolean);
-        for (const ent of entries) {
+      // 1. 優先嘗試 File System Access Handle（localhost/https 下拖放單檔也能支援自動監聽與 isSameEntry）
+      if (handlePromises.length) {
+        const handles = (await Promise.all(handlePromises)).filter(Boolean);
+        for (const h of handles) {
+          if (h.kind === "directory") {
+            await readDirHandle(h, h.name, folderMap);
+          } else if (h.kind === "file") {
+            try {
+              const file = await h.getFile();
+              if (file && isMd(file.name)) singleFiles.push({ file, handle: h });
+            } catch {}
+          }
+        }
+      }
+
+      // 2. 退回 webkitGetAsEntry（支援 file:// 或其他瀏覽器拖放資料夾／單檔）
+      if (!folderMap.size && !singleFiles.length && fsEntries.length) {
+        for (const ent of fsEntries) {
           if (ent.isDirectory) {
             await readFsEntry(ent, "", folderMap);
           } else if (ent.isFile) {
             const file = await new Promise(res => ent.file(res, () => res(null)));
-            if (file && isMd(file.name)) singleFiles.push(file);
+            if (file && isMd(file.name)) singleFiles.push({ file, handle: null });
           }
         }
-      } else if (dt.files && dt.files.length) {
-        for (const f of dt.files) {
-          if (isMd(f.name)) singleFiles.push(f);
+      }
+
+      // 3. 最後退回同步快照的 dt.files（避免 file:// 下 webkitGetAsEntry 回傳 null 或失敗時毫無反應）
+      if (!folderMap.size && !singleFiles.length && rawFiles.length) {
+        for (const f of rawFiles) {
+          if (isMd(f.name)) singleFiles.push({ file: f, handle: null });
         }
       }
 
@@ -609,7 +637,9 @@
         await MDV.openFile(id);
         if (scroller) scroller.scrollTop = y;
       }
-    } catch {}
+    } catch (err) {
+      console.debug("checkLiveWatchOnce failed:", err);
+    }
   }
 
   function scheduleLiveWatch() {
@@ -641,7 +671,8 @@
               if (scroller) scroller.scrollTop = y;
             }
           }
-        } catch {
+        } catch (err) {
+          console.debug("toggleLiveWatch permission failed:", err);
           return;
         }
       }

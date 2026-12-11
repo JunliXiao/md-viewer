@@ -68,17 +68,30 @@
     } catch {}
   }
 
+  let dbPromise = null;
+
   function openDB() {
-    return new Promise((res, rej) => {
+    if (typeof indexedDB === "undefined") return Promise.resolve(null);
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((res, rej) => {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => req.result.createObjectStore("kv");
-      req.onsuccess = () => res(req.result);
-      req.onerror = () => rej(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => { dbPromise = null; };
+        res(db);
+      };
+      req.onerror = () => {
+        dbPromise = null;
+        rej(req.error);
+      };
     });
+    return dbPromise;
   }
 
   async function idbGet(k) {
     const db = await openDB();
+    if (!db) return undefined;
     return new Promise((res, rej) => {
       const req = db.transaction("kv", "readonly").objectStore("kv").get(k);
       req.onsuccess = () => res(req.result);
@@ -88,6 +101,7 @@
 
   async function idbSet(k, v) {
     const db = await openDB();
+    if (!db) return;
     return new Promise((res, rej) => {
       const tx = db.transaction("kv", "readwrite");
       tx.objectStore("kv").put(v, k);
@@ -288,7 +302,8 @@
         const file = await entry.handle.getFile();
         await ctx.addSingleFile(file, entry.handle);
         return true;
-      } catch {
+      } catch (err) {
+        console.debug("refreshSingleEntry failed:", err);
         return false;
       }
     },
@@ -393,17 +408,21 @@
       const curSingle = state.cur && state.readingList.has(state.cur) ? state.cur : null;
       try {
         await idbSet(SNAPSHOT_KEY, { cur: curSingle, items });
-      } catch {}
+      } catch (err) {
+        console.debug("saveSnapshot failed:", err);
+      }
       try {
         await idbSet(HANDLES_KEY, handles);
-      } catch {}
+      } catch (err) {
+        console.debug("saveSnapshot handles failed:", err);
+      }
     },
 
     async loadSnapshot() {
       let snap = null;
       let handles = {};
-      try { snap = await idbGet(SNAPSHOT_KEY); } catch {}
-      try { handles = (await idbGet(HANDLES_KEY)) || {}; } catch {}
+      try { snap = await idbGet(SNAPSHOT_KEY); } catch (err) { console.debug("loadSnapshot failed:", err); }
+      try { handles = (await idbGet(HANDLES_KEY)) || {}; } catch (err) { console.debug("loadSnapshot handles failed:", err); }
       if (!snap || !Array.isArray(snap.items) || !snap.items.length) return null;
 
       for (const item of snap.items) {
