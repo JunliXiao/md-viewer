@@ -180,14 +180,16 @@
     const actions = document.createElement("div");
     actions.className = "ctx-banner-actions";
 
-    const expandBtn = document.createElement("button");
-    expandBtn.className = "pri";
-    expandBtn.textContent = opts.primaryLabel || "選取資料夾加入 Context";
-    expandBtn.onclick = () => {
-      if (opts.onPrimary) opts.onPrimary(banner);
-      else if (MDV.expandContext) MDV.expandContext(opts.expandOpts || {});
-    };
-    actions.append(expandBtn);
+    if (!opts.infoOnly) {
+      const expandBtn = document.createElement("button");
+      expandBtn.className = "pri";
+      expandBtn.textContent = opts.primaryLabel || "選取資料夾加入 Context";
+      expandBtn.onclick = () => {
+        if (opts.onPrimary) opts.onPrimary(banner);
+        else if (MDV.expandContext) MDV.expandContext(opts.expandOpts || {});
+      };
+      actions.append(expandBtn);
+    }
 
     if (opts.allowSinglePick) {
       const pickOne = document.createElement("button");
@@ -221,6 +223,59 @@
   function formatBytes(n) {
     if (n < 1024) return n + " B";
     return n < 1024 * 1024 ? (n / 1024).toFixed(1) + " KB" : (n / 1024 / 1024).toFixed(1) + " MB";
+  }
+
+  // 內容前段含 NUL 位元組即視為二進位檔（zip、docx 等），不當文字顯示
+  async function isBinary(blob) {
+    return new Uint8Array(await blob.slice(0, 8192).arrayBuffer()).includes(0);
+  }
+
+  // 在新分頁交給瀏覽器內建閱讀器。暫時網址不隨換檔釋放，否則已開啟的 PDF 會失效
+  async function openPdf(id, entry, hash) {
+    // 需先等待讀檔時，趁點擊當下先開好空白分頁，避免被當成彈出視窗擋下
+    let tab = entry.file ? null : global.open("", "_blank");
+    let file;
+    try {
+      file = entry.file || await entry.getFile();
+    } catch (err) {
+      console.warn("無法讀取檔案：", id, err);
+      if (tab) tab.close();
+      showContextBanner({
+        message: "無法讀取「" + entry.name + "」，請重新授權或選取資料夾以恢復 Context。",
+        primaryLabel: "恢復資料夾 Context",
+        onPrimary: () => MDV.recoverFolderContext()
+      });
+      return;
+    }
+    const mime = "application/pdf";
+    const url = URL.createObjectURL(file.type === mime ? file : file.slice(0, file.size, mime)) + (hash || "");
+    if (tab) tab.location.href = url;
+    else tab = global.open(url, "_blank");
+    if (!tab) {
+      showContextBanner({
+        message: "瀏覽器擋下了新分頁，請再按一次以開啟「" + entry.name + "」。",
+        primaryLabel: "開啟 PDF",
+        onPrimary: banner => { if (global.open(url, "_blank")) banner.remove(); }
+      });
+    }
+  }
+
+  // 開啟文件內的本地連結：PDF 開新分頁，其他二進位格式只提示，其餘在本頁顯示
+  async function openLinked(id, hash) {
+    const entry = MDV.ctx.getEntry(id);
+    if (!entry) return;
+    if (MDV.isPdf(entry.name)) return openPdf(id, entry, hash);
+    if (!MDV.isViewable(entry.name)) {
+      let binary = false;
+      try {
+        binary = await isBinary(entry.file || await entry.getFile());
+      } catch {} // 讀取失敗交由 openFile 顯示重新授權提示
+      if (binary) {
+        showContextBanner({ message: "不支援顯示此格式：「" + entry.name + "」。", infoOnly: true });
+        return;
+      }
+    }
+    await openFile(id, hash);
   }
 
   // 圖片先在畫面外載入完成再回傳，尺寸確定後才換上，捲動位置才能正確還原
@@ -385,7 +440,7 @@
         if (r.id && r.entry) {
           a.onclick = e => {
             e.preventDefault();
-            openFile(r.id, r.hash);
+            openLinked(r.id, r.hash);
           };
         } else {
           a.classList.add("ctx-missing-link");
@@ -475,6 +530,7 @@
 
   MDV.openFile = openFile;
   MDV.reopenFile = reopenFile;
+  MDV.openLinked = openLinked;
   MDV.renderMarkdown = renderMarkdown;
   MDV.revokeObjectUrls = revokeObjectUrls;
   MDV.updateHeaderBar = updateHeaderBar;

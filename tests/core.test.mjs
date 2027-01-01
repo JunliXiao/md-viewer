@@ -407,3 +407,20 @@ test("圖片: 單檔同內容去重、異內容並存，並可從快照還原二
   assert.equal(file.type, "image/png");
   assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [137, 80, 255]);
 });
+
+test("openLinked: PDF 開新分頁且不離開目前文件，純文字照常顯示", async () => {
+  const opened = [];
+  const { MDV, addFile, doc } = createViewer({ open: url => { opened.push(url); return {}; } });
+  addFile("d/a.pdf", async () => "%PDF");
+  addFile("d/t.txt", async () => "TEXT");
+  MDV.ctx.getEntry("d/a.pdf").file = new Blob(["%PDF"]);
+  MDV.ctx.getEntry("d/t.txt").file = new Blob(["TEXT"]);
+
+  await MDV.openLinked("d/a.pdf", "#page=2");
+  assert.equal(opened.length, 1);
+  assert.match(opened[0], /^blob:.*#page=2$/);
+  assert.equal(MDV.state.cur, null);
+
+  await MDV.openLinked("d/t.txt");
+  assert.match(doc.innerHTML, /TEXT/);
+});

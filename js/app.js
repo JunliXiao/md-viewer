@@ -2,7 +2,7 @@
   "use strict";
 
   const MDV = global.MDV;
-  const { state, ctx, $, root, isDark, isMd, isViewable, fileType, getLastMeta, setLastMeta, idbGet, idbSet, readDirHandle, readFsEntry } = MDV;
+  const { state, ctx, $, root, isDark, isMd, isPdf, isViewable, fileType, getLastMeta, setLastMeta, idbGet, idbSet, readDirHandle, readFsEntry } = MDV;
 
   let pendingContextExpand = null;
   let liveTimer = 0;
@@ -244,7 +244,9 @@
       if (opts.pendingHref && srcId) {
         const r = ctx.resolveRelative(srcId, opts.pendingHref);
         if (r.id && r.entry) {
-          await MDV.openFile(r.id, r.hash);
+          // 目標可能是 PDF 等不在本頁顯示的格式，先重繪來源文件讓連結與圖片生效
+          if (!isViewable(r.entry.name) && ctx.has(srcId)) await MDV.reopenFile(srcId);
+          await MDV.openLinked(r.id, r.hash);
           return;
         }
         MDV.showContextBanner({
@@ -260,7 +262,7 @@
       return;
     }
 
-    const target = (opts.preferredFile && state.folderFiles.has(opts.preferredFile))
+    const target = (opts.preferredFile && state.folderFiles.has(opts.preferredFile) && !isPdf(opts.preferredFile))
       ? opts.preferredFile
       : firstFolderFile();
     if (!target) {

@@ -70,6 +70,7 @@
   const isMd = p => /\.(md|markdown)$/i.test(p);
   const imageMime = p => IMAGE_MIME[(/\.([^./]+)$/.exec(p) || ["", ""])[1].toLowerCase()] || "";
   const isImage = p => Boolean(imageMime(p));
+  const isPdf = p => /\.pdf$/i.test(p);
   const fileType = p => (isMd(p) ? "md" : isImage(p) ? "image" : null);
   const isViewable = p => fileType(p) !== null;
 
@@ -527,6 +528,7 @@
     isDark,
     isMd,
     isImage,
+    isPdf,
     imageMime,
     fileType,
     isViewable,
