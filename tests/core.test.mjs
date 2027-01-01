@@ -11,7 +11,7 @@ const ROOT = path.resolve(__dirname, "..");
 const require = createRequire(import.meta.url);
 const marked = require(path.join(ROOT, "lib", "marked.min.js"));
 
-function createSandbox() {
+function createSandbox(elements = {}) {
   const sandbox = {
     console,
     URL,
@@ -24,7 +24,7 @@ function createSandbox() {
     DOMPurify: { sanitize: s => s },
     document: {
       documentElement: { dataset: {} },
-      querySelector: () => null,
+      querySelector: sel => elements[sel] || null,
       querySelectorAll: () => []
     }
   };
@@ -211,4 +211,123 @@ test("FileContext: 移除項目、清空閱讀清單與移除資料夾時正確�
   ctx.clearFolders();
   assert.equal(state.cur, null);
   assert.equal(state.folderFiles.size, 0);
+});
+
+// openFile 測試用的最小假 DOM：只記錄畫面內容、提示條與捲動位置
+function createViewer() {
+  const mkEl = () => ({
+    innerHTML: "",
+    textContent: "",
+    className: "",
+    scrollTop: 0,
+    prepended: [],
+    images: [],
+    append() {},
+    prepend(el) { this.prepended.push(el); },
+    setAttribute() {},
+    scrollTo() {},
+    querySelector: () => null,
+    querySelectorAll(sel) { return sel === "img[src]" ? this.images : []; }
+  });
+  const els = { "#doc": mkEl(), "#toc": mkEl(), "#scroller": mkEl(), "#path": mkEl() };
+  const MDV = createSandbox(els);
+  const addFile = (id, text) => MDV.state.folderFiles.set(id, { id, name: id.split("/").pop(), kind: "folder", text });
+  return { MDV, addFile, doc: els["#doc"], pathEl: els["#path"], scroller: els["#scroller"] };
+}
+
+const defer = () => {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+};
+
+test("openFile: 較慢的舊檔讀完後不會蓋掉後開的新檔", async () => {
+  const { MDV, addFile, doc, pathEl } = createViewer();
+  const slow = defer();
+  addFile("d/slow.md", () => slow.promise);
+  addFile("d/fast.md", async () => "FAST");
+
+  const first = MDV.openFile("d/slow.md");
+  await MDV.openFile("d/fast.md");
+  slow.resolve("SLOW");
+  await first;
+
+  assert.equal(MDV.state.cur, "d/fast.md");
+  assert.match(doc.innerHTML, /FAST/);
+  assert.equal(pathEl.textContent, "d/fast.md");
+});
+
+test("openFile: 同一檔重複開啟時以最後一次讀取的內容為準", async () => {
+  const { MDV, addFile, doc } = createViewer();
+  const old = defer();
+  const reads = [() => old.promise, async () => "NEW"];
+  addFile("d/a.md", () => reads.shift()());
+
+  const first = MDV.openFile("d/a.md");
+  await MDV.openFile("d/a.md");
+  old.resolve("OLD");
+  await first;
+
+  assert.match(doc.innerHTML, /NEW/);
+});
+
+test("openFile: 讀取途中檔案被移除（state.cur 清空）時不再渲染", async () => {
+  const { MDV, addFile, doc } = createViewer();
+  const slow = defer();
+  addFile("d/slow.md", () => slow.promise);
+
+  const first = MDV.openFile("d/slow.md");
+  MDV.ctx.clearFolders();
+  slow.resolve("SLOW");
+  await first;
+
+  assert.equal(doc.innerHTML, "");
+});
+
+test("openFile: 舊檔讀取失敗或圖片載入較慢時，不影響新檔的提示條與捲動位置", async () => {
+  const { MDV, addFile, doc, scroller } = createViewer();
+  const failing = defer();
+  const image = defer();
+  addFile("d/failing.md", () => failing.promise);
+  addFile("d/image.md", async () => "IMAGE");
+  addFile("d/fast.md", async () => "FAST");
+  MDV.state.folderFiles.set("d/a.png", { id: "d/a.png", name: "a.png", kind: "folder", getFile: () => image.promise });
+
+  const first = MDV.openFile("d/failing.md");
+  doc.images = [{ getAttribute: () => "a.png", classList: { add() {} } }];
+  const second = MDV.openFile("d/image.md");
+  await new Promise(r => setImmediate(r));
+  assert.match(doc.innerHTML, /IMAGE/);
+
+  doc.images = [];
+  await MDV.openFile("d/fast.md");
+  scroller.scrollTop = 120;
+  failing.reject(new Error("gone"));
+  image.resolve(null);
+  // 修正前 showContextBanner 會因假 document 缺 createElement 而拋錯，同樣視為失敗
+  await Promise.all([first, second]);
+
+  assert.match(doc.innerHTML, /FAST/);
+  assert.equal(doc.prepended.length, 0);
+  assert.equal(scroller.scrollTop, 120);
+});
+
+test("reopenFile: 重繪後保留捲動位置；途中切到別的檔案則不還原", async () => {
+  const { MDV, addFile, doc, scroller } = createViewer();
+  const slow = defer();
+  const reads = [async () => "A1", () => slow.promise];
+  addFile("d/a.md", () => reads.shift()());
+  addFile("d/b.md", async () => "FAST");
+
+  scroller.scrollTop = 300;
+  assert.equal(await MDV.reopenFile("d/a.md"), true);
+  assert.equal(scroller.scrollTop, 300);
+
+  const redraw = MDV.reopenFile("d/a.md");
+  await MDV.openFile("d/b.md");
+  slow.resolve("A2");
+  assert.equal(await redraw, false);
+
+  assert.match(doc.innerHTML, /FAST/);
+  assert.equal(scroller.scrollTop, 0);
 });

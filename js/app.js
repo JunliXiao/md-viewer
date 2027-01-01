@@ -236,9 +236,7 @@
         return;
       }
       if (srcId && ctx.has(srcId)) {
-        const y = $("#scroller").scrollTop;
-        await MDV.openFile(srcId);
-        $("#scroller").scrollTop = y;
+        await MDV.reopenFile(srcId);
       }
       return;
     }
@@ -482,9 +480,7 @@
       root.dataset.theme = isDark() ? "light" : "dark";
       updateThemeIcon();
       if (state.cur) {
-        const y = $("#scroller").scrollTop;
-        await MDV.openFile(state.cur);
-        $("#scroller").scrollTop = y;
+        await MDV.reopenFile(state.cur);
       }
     };
 
@@ -632,10 +628,7 @@
         entry.text = () => file.text();
       }
       if (state.cur === id) {
-        const scroller = $("#scroller");
-        const y = scroller ? scroller.scrollTop : 0;
-        await MDV.openFile(id);
-        if (scroller) scroller.scrollTop = y;
+        await MDV.reopenFile(id);
       }
     } catch (err) {
       console.debug("checkLiveWatchOnce failed:", err);
@@ -665,10 +658,7 @@
             const ok = await ctx.refreshSingleEntry(state.cur);
             if (ok) {
               renderSidebar();
-              const scroller = $("#scroller");
-              const y = scroller ? scroller.scrollTop : 0;
-              await MDV.openFile(state.cur);
-              if (scroller) scroller.scrollTop = y;
+              await MDV.reopenFile(state.cur);
             }
           }
         } catch (err) {

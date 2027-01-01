@@ -218,12 +218,18 @@
     MDV.$("#scroller").scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  let openSeq = 0;
+
+  // 回傳 true 表示完整渲染；false 表示讀取失敗或已被後續操作取代
   async function openFile(id, hash) {
     const { state, ctx, $, isDark, isMd, setLastMeta } = MDV;
     const entry = ctx.getEntry(id);
-    if (!entry) return;
+    if (!entry) return false;
 
     state.cur = id;
+    // 每個 await 之後都要檢查：期間若已開啟其他檔案或清空畫面，就放棄這次渲染
+    const seq = ++openSeq;
+    const isStale = () => seq !== openSeq || state.cur !== id;
     if (!state.isSample) {
       if (entry.kind === "folder") setLastMeta({ lastFile: id });
       else if (entry.kind === "single") ctx.saveSnapshot();
@@ -250,6 +256,7 @@
           }
         } catch {}
       }
+      if (isStale()) return false;
       if (!loaded) {
         console.warn("無法讀取檔案：", id, err);
         showContextBanner({
@@ -260,9 +267,10 @@
             else if (MDV.expandContext) MDV.expandContext({ sourceId: id });
           }
         });
-        return;
+        return false;
       }
     }
+    if (isStale()) return false;
     const doc = $("#doc");
     const { html, maths } = renderMarkdown(text);
     doc.innerHTML = html;
@@ -346,6 +354,7 @@
       const r = ctx.resolveRelative(id, s);
       if (r.entry) {
         const f = r.entry.file || (r.entry.getFile && await r.entry.getFile());
+        if (isStale()) return false;
         if (f) {
           const url = URL.createObjectURL(f);
           state.objectUrls.push(url);
@@ -386,6 +395,7 @@
       } catch (e) {
         console.error(e);
       }
+      if (isStale()) return false;
     }
 
     if (hash) {
@@ -395,9 +405,20 @@
       $("#scroller").scrollTop = 0;
     }
     syncTocHighlight(headings.length ? computeActiveTocIndex() : -1);
+    return true;
+  }
+
+  // 重繪同一份文件並保留捲動位置；若途中已切到別的檔案則不還原
+  async function reopenFile(id) {
+    const scroller = MDV.$("#scroller");
+    const y = scroller.scrollTop;
+    const done = await openFile(id);
+    if (done) scroller.scrollTop = y;
+    return done;
   }
 
   MDV.openFile = openFile;
+  MDV.reopenFile = reopenFile;
   MDV.renderMarkdown = renderMarkdown;
   MDV.revokeObjectUrls = revokeObjectUrls;
   MDV.updateHeaderBar = updateHeaderBar;
