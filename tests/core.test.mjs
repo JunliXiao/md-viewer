@@ -27,7 +27,8 @@ function createSandbox(elements = {}, globals = {}) {
     document: {
       documentElement: { dataset: {} },
       querySelector: sel => elements[sel] || null,
-      querySelectorAll: () => []
+      querySelectorAll: () => [],
+      ...globals.document
     }
   };
   sandbox.window = sandbox;
@@ -500,4 +501,29 @@ test("parseJson: 拒絕無效 JSON 並指出行與欄", () => {
     assert.ok(errorAt(s), s.slice(0, 20));
     if (s.length < 600) assert.throws(() => JSON.parse(s));
   }
+});
+
+test("openFile: Mermaid 與 MathJax 用到才載入，且各只載入一次", async () => {
+  const loaded = [];
+  const globals = {
+    document: {
+      createElement: () => ({}),
+      createTreeWalker: () => ({ nextNode: () => null }),
+      head: { append: s => { loaded.push(s.src); setImmediate(s.onload); } }
+    },
+    NodeFilter: {}
+  };
+  const { MDV, addFile, doc } = createViewer(globals);
+  addFile("d/plain.md", async () => "# 純文字\n\n價格 $5，`x`\n\n```js\n1\n```");
+  addFile("d/math.md", async () => "$E = mc^2$");
+  addFile("d/chart.md", async () => "```mermaid\nflowchart TD\n```");
+
+  await MDV.openFile("d/plain.md");
+  assert.deepEqual(loaded, []);
+  await MDV.openFile("d/math.md");
+  await MDV.openFile("d/math.md");
+  assert.deepEqual(loaded, ["lib/tex-svg.js"]);
+  await MDV.openFile("d/chart.md");
+  assert.deepEqual(loaded, ["lib/tex-svg.js", "lib/mermaid.min.js"]);
+  assert.match(doc.innerHTML, /language-mermaid/);
 });

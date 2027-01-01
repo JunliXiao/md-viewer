@@ -46,8 +46,51 @@
     return { html: DOMPurify.sanitize(marked.parse(masked, { gfm: true })), maths };
   }
 
+  const scripts = new Map();
+
+  // 以 <script> 注入而非 import()，才能在 file:// 下運作。失敗時允許下次重試
+  function loadScript(src) {
+    if (!scripts.has(src)) {
+      scripts.set(src, new Promise((res, rej) => {
+        const s = document.createElement("script");
+        s.src = src;
+        s.onload = () => res();
+        s.onerror = () => {
+          scripts.delete(src);
+          s.remove();
+          rej(new Error("無法載入 " + src));
+        };
+        document.head.append(s);
+      }));
+    }
+    return scripts.get(src);
+  }
+
+  async function loadMathJax() {
+    // 載入後 MathJax 會以自身物件取代這份設定
+    if (!global.MathJax) {
+      global.MathJax = {
+        options: { enableAssistiveMml: false },
+        svg: { fontCache: "local" },
+        startup: { typeset: false }
+      };
+    }
+    await loadScript("lib/tex-svg.js");
+    await global.MathJax.startup.promise;
+  }
+
+  // Mermaid 與 MathJax 體積大，文件用到才載入；載入失敗時退回顯示原始碼
+  async function loadLibsFor(html, maths) {
+    const jobs = [];
+    if (maths.length) jobs.push(loadMathJax());
+    if (html.includes("language-mermaid")) jobs.push(loadScript("lib/mermaid.min.js"));
+    for (const r of await Promise.allSettled(jobs)) {
+      if (r.status === "rejected") console.error(r.reason);
+    }
+  }
+
   function hydrateMath(rootEl, maths) {
-    if (!maths.length || !global.MathJax || !MathJax.tex2svg) return;
+    if (!maths.length) return;
     const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
     const nodes = [];
     let n;
@@ -451,6 +494,9 @@
     if (isJson(entry.name)) return showView(MDV.buildJsonView(id, text, buildToc));
 
     const { html, maths } = renderMarkdown(text);
+    // 換上新內容前先備妥函式庫，避免畫面停在舊的捲動位置或閃過原始碼
+    await loadLibsFor(html, maths);
+    if (isStale()) return false;
     doc.innerHTML = html;
     hydrateMath(doc, maths);
     updateHeaderBar(id, entry);
