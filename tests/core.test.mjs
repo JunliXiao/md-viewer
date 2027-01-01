@@ -527,3 +527,12 @@ test("openFile: Mermaid 與 MathJax 用到才載入，且各只載入一次", as
   assert.deepEqual(loaded, ["lib/tex-svg.js", "lib/mermaid.min.js"]);
   assert.match(doc.innerHTML, /language-mermaid/);
 });
+
+test("renderMarkdown: 金額後接含 $ 的行內程式碼時不誤判為公式", () => {
+  const { renderMarkdown } = createSandbox();
+  const { html, maths } = renderMarkdown("價格 $5，變數 `$x`，公式 $a+b$ 與 `$y$`");
+  assert.deepEqual(Array.from(maths, m => m.tex), ["a+b"]);
+  assert.match(html, /價格 \$5/);
+  assert.match(html, /<code>\$x<\/code>/);
+  assert.match(html, /<code>\$y\$<\/code>/);
+});

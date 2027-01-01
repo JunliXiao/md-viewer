@@ -21,7 +21,7 @@
       codes.push(code);
       return "XMDCODE" + id + "X";
     };
-    const codeOrMath = /(^|\n)([`~]{3,})[^\n]*\n[\s\S]*?\n\2[ \t]*(?=\n|$)|(`+)[\s\S]*?\3|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(^|[^\\])\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$(?!\d)/g;
+    const codeOrMath = /(^|\n)([`~]{3,})[^\n]*\n[\s\S]*?\n\2[ \t]*(?=\n|$)|(`+)[\s\S]*?\3|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(^|[^\\])\$(?!\s)((?:\\.|[^$\\\n`])+?)(?<!\s)\$(?!\d)/g;
     let masked = text.replace(codeOrMath, (m, _p1, fence, inline, b1, b2, i1, pre, i2) => {
       if (b1 !== undefined) return holdMath(b1, true);
       if (b2 !== undefined) return holdMath(b2, true);
