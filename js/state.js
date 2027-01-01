@@ -6,7 +6,17 @@
   const SNAPSHOT_KEY = "readingListSnapshot";
   const HANDLES_KEY = "readingListHandles";
   const CUR_KEY = "readingListCur";
+  const SETTINGS_KEY = "mdViewer.settings";
   const MAX_CACHE_BYTES = 5 * 1024 * 1024;
+  const MAX_IMAGE_CACHE_BYTES = 20 * 1024 * 1024;
+  const IMAGE_MIME = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    svg: "image/svg+xml",
+    gif: "image/gif",
+    webp: "image/webp"
+  };
   const F = "`".repeat(3);
 
   const SAMPLE = [
@@ -44,6 +54,7 @@
     cur: null,
     isSample: false,
     liveWatch: false,
+    showTypes: { md: true, image: false }, // 資料夾樹要列出的檔案類型
     objectUrls: [],
     // 鍵盤導航狀態
     zone: null,        // "ctl" | "tree" | null
@@ -57,6 +68,24 @@
   const root = document.documentElement;
   const isDark = () => root.dataset.theme === "dark";
   const isMd = p => /\.(md|markdown)$/i.test(p);
+  const imageMime = p => IMAGE_MIME[(/\.([^./]+)$/.exec(p) || ["", ""])[1].toLowerCase()] || "";
+  const isImage = p => Boolean(imageMime(p));
+  const fileType = p => (isMd(p) ? "md" : isImage(p) ? "image" : null);
+  const isViewable = p => fileType(p) !== null;
+
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+      for (const k of Object.keys(state.showTypes)) {
+        if (saved && saved.showTypes && typeof saved.showTypes[k] === "boolean") state.showTypes[k] = saved.showTypes[k];
+      }
+    } catch {}
+  }
+
+  function setShowType(type, on) {
+    state.showTypes[type] = on;
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ showTypes: state.showTypes })); } catch {}
+  }
 
   function getLastMeta() {
     try { return JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch { return null; }
@@ -210,6 +239,22 @@
     return (h >>> 0).toString(36);
   }
 
+  function sameBytes(a, b) {
+    if (!a || !b || a.byteLength !== b.byteLength) return false;
+    const x = new Uint8Array(a), y = new Uint8Array(b);
+    return x.every((v, i) => v === y[i]);
+  }
+
+  // 圖片以記憶體中的 Blob 顯示，避免硬碟原檔變動後 File 失效；補上 MIME 以確保 SVG 可顯示
+  function imageFields(name, data) {
+    return {
+      file: new Blob([data], { type: imageMime(name) }),
+      cachedText: null,
+      cachedData: data.byteLength <= MAX_IMAGE_CACHE_BYTES ? data : null,
+      text: async () => ""
+    };
+  }
+
   function stripToSuffix(p) {
     let clean = p.replace(/^[a-zA-Z]:\//, "").replace(/^\/+/, "");
     while (clean.startsWith("./")) clean = clean.slice(2);
@@ -229,7 +274,8 @@
 
     // opts.save = false：批次加入時由呼叫端最後統一存一次快照
     async addSingleFile(file, handle = null, opts = {}) {
-      const textContent = await file.text();
+      const data = isImage(file.name) ? await file.arrayBuffer() : null;
+      const textContent = data ? "" : await file.text();
       const subtitle = extractH1(textContent);
       const size = typeof file.size === "number" ? file.size : textContent.length;
       let id = null;
@@ -252,6 +298,11 @@
       if (!id && !handle) {
         for (const [existingId, existing] of state.readingList.entries()) {
           if (existing.name !== file.name || existing.handle) continue;
+          if (data) {
+            if (!sameBytes(data, existing.cachedData)) continue;
+            id = existingId;
+            break;
+          }
           const prevText = typeof existing.cachedText === "string"
             ? existing.cachedText
             : await existing.text();
@@ -286,7 +337,8 @@
         file,
         handle: handle || null,
         cachedText: textContent.length <= MAX_CACHE_BYTES ? textContent : null,
-        text: async () => textContent
+        text: async () => textContent,
+        ...(data ? imageFields(file.name, data) : null)
       };
       state.readingList.set(id, entry);
       state.isSample = false;
@@ -375,9 +427,9 @@
           }
         }
 
-        // 4. 若目標是 .md，檢查是否已在單檔閱讀清單中
+        // 4. 若目標是 .md 或圖片，檢查是否已在單檔閱讀清單中
         const baseName = suffix.split("/").pop().toLowerCase();
-        if (isMd(baseName)) {
+        if (isViewable(baseName)) {
           for (const [rId, rEntry] of state.readingList.entries()) {
             if (rEntry.name.toLowerCase() === baseName) {
               return { id: rId, entry: rEntry, hash, raw: rawHref };
@@ -404,12 +456,12 @@
       const handles = {};
       for (const [id, entry] of state.readingList.entries()) {
         if (entry.kind !== "single") continue;
-        if (typeof entry.cachedText === "string") {
+        if (typeof entry.cachedText === "string" || entry.cachedData) {
           items.push({
             id,
             name: entry.name,
             subtitle: entry.subtitle || "",
-            text: entry.cachedText,
+            ...(entry.cachedData ? { data: entry.cachedData } : { text: entry.cachedText }),
             lastModified: entry.lastModified || 0,
             size: entry.size || 0,
             cachedAt: entry.cachedAt || Date.now()
@@ -453,7 +505,8 @@
           file: null,
           handle,
           cachedText: item.text,
-          text: async () => item.text
+          text: async () => item.text,
+          ...(item.data ? imageFields(item.name, item.data) : null)
         });
       }
       if (cur === undefined) cur = snap.cur; // 相容舊版快照
@@ -463,6 +516,8 @@
     }
   };
 
+  loadSettings();
+
   global.MDV = {
     SAMPLE,
     state,
@@ -471,6 +526,11 @@
     root,
     isDark,
     isMd,
+    isImage,
+    imageMime,
+    fileType,
+    isViewable,
+    setShowType,
     getLastMeta,
     setLastMeta,
     idbGet,

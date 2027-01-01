@@ -16,6 +16,7 @@ function createSandbox(elements = {}, globals = {}) {
     ...globals,
     console,
     URL,
+    Blob,
     Promise,
     Map,
     Set,
@@ -371,4 +372,38 @@ test("快照: 相容舊版把目前檔案存在快照內的格式", async () => 
   const idb = createFakeIDB(new Map([["readingListSnapshot", { cur: "single:b.md", items }]]));
   const { MDV } = createViewer({ indexedDB: idb.indexedDB });
   assert.equal(await MDV.ctx.loadSnapshot(), "single:b.md");
+});
+
+const mkImage = (name, bytes) => ({
+  name,
+  size: bytes.length,
+  lastModified: 1000,
+  arrayBuffer: async () => Uint8Array.from(bytes).buffer
+});
+
+test("圖片: 依副檔名判斷類型", () => {
+  const { fileType, imageMime } = createSandbox();
+  assert.equal(fileType("d/a.PNG"), "image");
+  assert.equal(fileType("d/a.jpeg"), "image");
+  assert.equal(imageMime("a.svg"), "image/svg+xml");
+  assert.equal(fileType("d/a.md"), "md");
+  assert.equal(fileType("d/png"), null);
+  assert.equal(fileType("d/a.pdf"), null);
+});
+
+test("圖片: 單檔同內容去重、異內容並存，並可從快照還原二進位內容", async () => {
+  const idb = createFakeIDB();
+  const { ctx, state } = createSandbox({}, { indexedDB: idb.indexedDB });
+  const a = await ctx.addSingleFile(mkImage("a.png", [137, 80, 255]));
+  assert.equal(await ctx.addSingleFile(mkImage("a.png", [137, 80, 255])), a);
+  const b = await ctx.addSingleFile(mkImage("a.png", [137, 80, 0]));
+  assert.notEqual(a, b);
+  assert.equal(state.readingList.size, 2);
+  assert.equal(ctx.resolveRelative(a, "img/a.png").id, a);
+
+  const reopened = createSandbox({}, { indexedDB: createFakeIDB(idb.store).indexedDB });
+  await reopened.ctx.loadSnapshot();
+  const { file } = reopened.ctx.getEntry(a);
+  assert.equal(file.type, "image/png");
+  assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [137, 80, 255]);
 });

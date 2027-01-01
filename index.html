@@ -15,14 +15,19 @@
         <h1>📄 Markdown 閱讀器</h1>
         <div class="ctl-icons">
           <button class="icon-btn" id="themeBtn" title="切換亮色／暗色主題" aria-label="切換主題">🌙</button>
-          <button class="icon-btn" id="kbdHelpBtn" title="快捷鍵說明 (?)" aria-label="快捷鍵說明">?</button>
+          <button class="icon-btn" id="settingsBtn" title="設定" aria-label="設定" aria-haspopup="menu" aria-expanded="false">⚙</button>
+          <div class="settings-menu" id="settingsMenu" role="menu" aria-label="設定" hidden>
+            <div class="settings-title">側邊欄顯示</div>
+            <div id="settingsTypes" role="group" aria-label="側邊欄顯示"></div>
+            <button id="kbdHelpBtn" role="menuitem"><span>鍵盤快捷鍵…</span><kbd>?</kbd></button>
+          </div>
         </div>
       </div>
       <div class="row ctl-actions">
         <button class="pri" id="pickFileBtn">開啟檔案</button>
         <button id="pickBtn">開啟資料夾</button>
       </div>
-      <input type="file" id="pickFile" accept=".md,.markdown,text/markdown,text/plain" multiple hidden>
+      <input type="file" id="pickFile" accept=".md,.markdown,text/markdown,text/plain,.png,.jpg,.jpeg,.svg,.gif,.webp" multiple hidden>
       <input type="file" id="pick" webkitdirectory multiple hidden>
       <input type="search" id="q" placeholder="搜尋檔名… (/ 或 Ctrl/⌘+K)">
     </div>
@@ -40,7 +45,7 @@
       <div class="sec">本頁大綱</div>
       <div id="toc" class="toc"></div>
     </div>
-    <div class="note">本機離線讀取，不會上傳。支援拖放 .md 檔或資料夾、Mermaid、LaTeX。按 ? 查看快捷鍵。</div>
+    <div class="note">本機離線讀取，不會上傳。支援拖放 .md、圖片或資料夾，以及 Mermaid、LaTeX。按 ? 查看快捷鍵。</div>
   </aside>
   <main>
     <div class="bar">
@@ -56,7 +61,7 @@
 </div>
 
 <div class="drop-overlay" id="dropOverlay" hidden>
-  <div class="drop-card">放開以載入 <strong>.md 檔案</strong>（加入閱讀清單）或 <strong>資料夾</strong>（加入 Context）</div>
+  <div class="drop-card">放開以載入 <strong>.md／圖片檔案</strong>（加入閱讀清單）或 <strong>資料夾</strong>（加入 Context）</div>
 </div>
 
 <div class="modal-backdrop" id="kbdModal" hidden>
@@ -83,6 +88,7 @@ window.MathJax = {
 <script defer src="js/state.js"></script>
 <script defer src="js/render.js"></script>
 <script defer src="js/kbd.js"></script>
+<script defer src="js/settings.js"></script>
 <script defer src="js/app.js"></script>
 </body>
 </html>

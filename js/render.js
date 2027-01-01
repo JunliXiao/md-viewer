@@ -218,11 +218,52 @@
     MDV.$("#scroller").scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function formatBytes(n) {
+    if (n < 1024) return n + " B";
+    return n < 1024 * 1024 ? (n / 1024).toFixed(1) + " KB" : (n / 1024 / 1024).toFixed(1) + " MB";
+  }
+
+  // 圖片先在畫面外載入完成再回傳，尺寸確定後才換上，捲動位置才能正確還原
+  async function buildImageView(name, blob) {
+    const mime = MDV.imageMime(name);
+    const url = URL.createObjectURL(blob.type === mime ? blob : blob.slice(0, blob.size, mime));
+    MDV.state.objectUrls.push(url);
+
+    const img = document.createElement("img");
+    img.alt = name;
+    const ok = await new Promise(res => {
+      img.onload = () => res(true);
+      img.onerror = () => res(false);
+      img.src = url;
+    });
+
+    const fig = document.createElement("figure");
+    fig.className = "img-view";
+    const cap = document.createElement("figcaption");
+    const info = [name];
+    if (ok) {
+      // SVG 可無限縮放，瀏覽器回報的像素尺寸不一定有意義
+      info.push(mime === "image/svg+xml" ? "向量圖" : img.naturalWidth + " × " + img.naturalHeight);
+      const frame = document.createElement("div");
+      frame.className = "img-frame";
+      img.title = "點擊切換原始大小";
+      img.onclick = () => fig.classList.toggle("zoomed");
+      frame.append(img);
+      fig.append(frame);
+    } else {
+      info.push("無法顯示，檔案可能已損毀或格式不符");
+    }
+    info.push(formatBytes(blob.size));
+    cap.textContent = info.join(" · ");
+    fig.append(cap);
+    return fig;
+  }
+
   let openSeq = 0;
 
   // 回傳 true 表示完整渲染；false 表示讀取失敗或已被後續操作取代
   async function openFile(id, hash) {
-    const { state, ctx, $, isDark, isMd, setLastMeta } = MDV;
+    const { state, ctx, $, isDark, isImage, isViewable, setLastMeta } = MDV;
     const entry = ctx.getEntry(id);
     if (!entry) return false;
 
@@ -236,10 +277,13 @@
     }
 
     revokeObjectUrls();
+    const asImage = isImage(entry.name);
     let text = "";
+    let blob = null;
     let loaded = false;
     try {
-      text = await entry.text();
+      if (asImage) blob = entry.file || await entry.getFile();
+      else text = await entry.text();
       loaded = true;
     } catch (err) {
       if (entry.handle && typeof entry.handle.requestPermission === "function") {
@@ -251,7 +295,8 @@
             entry.lastModified = f.lastModified;
             entry.size = f.size;
             entry.text = () => f.text();
-            text = await f.text();
+            if (asImage) blob = f;
+            else text = await f.text();
             loaded = true;
           }
         } catch {}
@@ -272,6 +317,18 @@
     }
     if (isStale()) return false;
     const doc = $("#doc");
+    if (asImage) {
+      const view = await buildImageView(entry.name, blob);
+      if (isStale()) return false;
+      doc.innerHTML = "";
+      doc.append(view);
+      $("#toc").innerHTML = "";
+      updateHeaderBar(id, entry);
+      if (MDV.markActive) MDV.markActive();
+      $("#scroller").scrollTop = 0;
+      syncTocHighlight(-1);
+      return true;
+    }
     const { html, maths } = renderMarkdown(text);
     doc.innerHTML = html;
     hydrateMath(doc, maths);
@@ -335,10 +392,9 @@
           a.title = "找不到此檔案（超出目前授權範圍），點擊以擴大 Context";
           a.onclick = e => {
             e.preventDefault();
-            const isMdLink = isMd(h.split(/[?#]/)[0]);
             showContextBanner({
               message: "找不到連結「" + h + "」（超出目前授權範圍）。可選取包含它的資料夾加入 Context。",
-              allowSinglePick: isMdLink,
+              allowSinglePick: isViewable(h.split(/[?#]/)[0]),
               expandOpts: { pendingHref: h, sourceId: id }
             });
           };

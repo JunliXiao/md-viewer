@@ -2,7 +2,7 @@
   "use strict";
 
   const MDV = global.MDV;
-  const CTL_SELECTORS = ["#pickFileBtn", "#pickBtn", "#themeBtn", "#q"];
+  const CTL_SELECTORS = ["#pickFileBtn", "#pickBtn", "#themeBtn", "#settingsBtn", "#q"];
 
   function clearFocusHighlight() {
     document.querySelectorAll(".kbd-focus").forEach(el => el.classList.remove("kbd-focus"));
@@ -178,15 +178,15 @@
 
   const SHORTCUTS = [
     { group: "控制列導航", keys: "Q / E", desc: "左右選擇上方控制項（按鈕／搜尋框）", match: e => e.code === "KeyQ" || e.code === "KeyE", run: e => setCtlFocus(MDV.state.zone === "ctl" ? MDV.state.ctlIndex + (e.code === "KeyQ" ? -1 : 1) : 0) },
-    { group: "控制列導航", keys: "Enter", desc: "觸發選中的控制項，或開啟選中的 .md 檔", match: e => e.key === "Enter", run: () => triggerEnter() },
+    { group: "控制列導航", keys: "Enter", desc: "觸發選中的控制項，或開啟選中的檔案", match: e => e.key === "Enter", run: () => triggerEnter() },
     { group: "檔案目錄導航", keys: "W / S", desc: "在檔案目錄中上下移動游標", match: e => e.code === "KeyW" || e.code === "KeyS", run: e => moveTree(e.code === "KeyW" ? -1 : 1) },
-    { group: "檔案目錄導航", keys: "A / D", desc: "收合資料夾，或展開資料夾／開啟選中的 .md 檔", match: e => e.code === "KeyA" || e.code === "KeyD", run: e => (e.code === "KeyA" ? treeExitDir() : treeEnterDir()) },
+    { group: "檔案目錄導航", keys: "A / D", desc: "收合資料夾，或展開資料夾／開啟選中的檔案", match: e => e.code === "KeyA" || e.code === "KeyD", run: e => (e.code === "KeyA" ? treeExitDir() : treeEnterDir()) },
     { group: "本頁大綱與閱讀", keys: "F / V", desc: "跳至上一個／下一個大綱標題（免按 Enter）", match: e => e.code === "KeyF" || e.code === "KeyV", run: e => moveToc(e.code === "KeyF" ? -1 : 1) },
     { group: "本頁大綱與閱讀", keys: "↑ ↓ ← →", desc: "瀏覽器原生捲動文章（不被快捷鍵攔截）", match: () => false, run: () => {} },
     { group: "介面與搜尋", keys: "/ 或 Ctrl/⌘+K", desc: "快速跳至檔名搜尋框", match: e => e.code === "Slash" && !e.shiftKey, run: () => MDV.$("#q").focus() },
     { group: "介面與搜尋", keys: "[", desc: "收合／展開左側邊欄", match: e => e.code === "BracketLeft", run: () => toggleSidebar() },
     { group: "介面與搜尋", keys: "? (Shift + /)", desc: "開啟／關閉快捷鍵說明視窗", match: e => e.key === "?", run: () => toggleHelpModal() },
-    { group: "介面與搜尋", keys: "Esc", desc: "退出搜尋框、關閉說明視窗或清除鍵盤高亮", match: e => e.key === "Escape", run: () => { toggleHelpModal(false); MDV.state.zone = null; clearFocusHighlight(); } }
+    { group: "介面與搜尋", keys: "Esc", desc: "退出搜尋框、關閉說明視窗／設定選單或清除鍵盤高亮", match: e => e.key === "Escape", run: () => { toggleHelpModal(false); MDV.state.zone = null; clearFocusHighlight(); } }
   ];
 
   function renderHelpModal() {
@@ -227,8 +227,6 @@
     }
     const closeBtn = MDV.$("#kbdClose");
     if (closeBtn) closeBtn.onclick = () => toggleHelpModal(false);
-    const helpBtn = MDV.$("#kbdHelpBtn");
-    if (helpBtn) helpBtn.onclick = () => toggleHelpModal();
     const sideToggle = MDV.$("#sideToggle");
     if (sideToggle) sideToggle.onclick = () => toggleSidebar();
 
@@ -241,6 +239,9 @@
         MDV.$("#q").focus();
         return;
       }
+
+      // 設定選單開啟時由選單自行處理按鍵
+      if (MDV.handleSettingsKey && MDV.handleSettingsKey(e)) return;
 
       // 放行所有系統／瀏覽器組合鍵（Cmd+W, Cmd+Q, Ctrl+F, Ctrl+S 等）
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -275,5 +276,7 @@
   }
 
   MDV.initKeyboard = initKeyboard;
+  MDV.toggleHelpModal = toggleHelpModal;
+  MDV.focusScroller = focusScroller;
   MDV.setTreeCursor = setTreeCursor;
 })(window);

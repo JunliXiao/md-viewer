@@ -25,10 +25,23 @@ body{background:var(--bg);color:var(--fg);font:15px/1.7 -apple-system,BlinkMacSy
 aside{background:var(--panel);border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
 .ctl{padding:12px;border-bottom:1px solid var(--bd);display:flex;flex-direction:column;gap:8px}
 .ctl-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.ctl-icons{display:flex;align-items:center;gap:4px}
+.ctl-icons{position:relative;display:flex;align-items:center;gap:4px}
 .ctl h1{font-size:15px;margin:0}
 .icon-btn{font-size:12px;line-height:1;color:var(--mut);background:var(--bg);border:1px solid var(--bd);border-radius:5px;padding:3px 7px;cursor:pointer}
 .icon-btn:hover{border-color:var(--ac);color:var(--fg)}
+
+/* 設定選單 */
+#settingsBtn{font-size:15px;padding:1px 6px}
+.settings-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:10;width:200px;padding:6px;background:var(--bg);border:1px solid var(--bd);border-radius:8px;box-shadow:0 8px 24px #0003}
+.settings-menu[hidden]{display:none}
+.settings-title{padding:4px 8px;font-size:11px;letter-spacing:.06em;color:var(--mut)}
+.settings-menu button{display:flex;align-items:center;width:100%;border:0;background:none;border-radius:4px;padding:5px 8px;text-align:left}
+.settings-menu button:hover,.settings-menu button:focus{background:var(--sel);outline:none}
+.settings-menu [role=menuitemcheckbox]::before{content:"";width:20px;flex-shrink:0;color:var(--ac)}
+.settings-menu [aria-checked=true]::before{content:"✓"}
+#settingsTypes{padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--bd)}
+#kbdHelpBtn{justify-content:space-between}
+
 .row{display:flex;gap:6px;flex-wrap:wrap}
 .ctl-actions button{flex:1}
 
@@ -44,6 +57,8 @@ input[type=search]{width:100%}
 .sec-row[hidden]{display:none}
 .sec-act{border:0;background:none;color:var(--mut);font-size:11px;padding:0 4px;border-radius:4px}
 .sec-act:hover{color:var(--ac);background:var(--sel)}
+
+.tree-hint{padding:4px 8px;font-size:12px;color:var(--mut)}
 
 details{margin-left:10px}
 summary{cursor:pointer;padding:3px 6px;font-size:13px;color:var(--mut);border-radius:4px;list-style-position:inside}
@@ -96,6 +111,13 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 #doc blockquote{margin:1em 0;padding:0 1em;color:var(--mut);border-left:4px solid var(--bd)}
 #doc img{max-width:100%}
 #doc img.ctx-missing-img{display:inline-block;padding:6px 10px;border:1px dashed var(--bd);border-radius:6px;color:var(--mut);font-size:12px}
+/* 單張圖片檢視 */
+.img-view{margin:0;text-align:center}
+.img-frame{overflow-x:auto}
+#doc .img-view img{display:block;margin:0 auto;height:auto;cursor:zoom-in}
+#doc .img-view.zoomed img{max-width:none;cursor:zoom-out}
+:root[data-theme="dark"] .img-view img{background:#fff}
+.img-view figcaption{margin-top:12px;font-size:13px;color:var(--mut);overflow-wrap:anywhere}
 #doc hr{border:0;border-top:1px solid var(--bd);margin:2em 0}
 .tw{overflow-x:auto;margin:1em 0}
 #doc table{border-collapse:collapse;width:100%}

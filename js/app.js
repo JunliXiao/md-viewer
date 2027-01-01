@@ -2,7 +2,7 @@
   "use strict";
 
   const MDV = global.MDV;
-  const { state, ctx, $, root, isDark, isMd, getLastMeta, setLastMeta, idbGet, idbSet, readDirHandle, readFsEntry } = MDV;
+  const { state, ctx, $, root, isDark, isMd, isViewable, fileType, getLastMeta, setLastMeta, idbGet, idbSet, readDirHandle, readFsEntry } = MDV;
 
   let pendingContextExpand = null;
   let liveTimer = 0;
@@ -23,6 +23,16 @@
     if (btn) btn.textContent = isDark() ? "☀️" : "🌙";
   }
 
+  const byPath = (a, b) => a.localeCompare(b, "zh-Hant", { numeric: true });
+  const isShown = p => Boolean(state.showTypes[fileType(p)]);
+
+  // 資料夾的預設檔案：README 優先，其次第一份 .md，再其次側邊欄有列出的其他類型
+  function firstFolderFile() {
+    const paths = [...state.folderFiles.keys()].sort(byPath);
+    const mds = paths.filter(isMd);
+    return mds.find(p => /(^|\/)readme\.md$/i.test(p)) || mds[0] || paths.find(isShown);
+  }
+
   function renderEmptyWelcome() {
     if (MDV.revokeObjectUrls) MDV.revokeObjectUrls();
     state.cur = null;
@@ -35,13 +45,13 @@
     const box = document.createElement("div");
     box.className = "empty-box";
     const p = document.createElement("p");
-    p.textContent = "請按「開啟檔案」或直接將 .md 檔案／資料夾拖放至此視窗。";
+    p.textContent = "請按「開啟檔案」或直接將 .md、圖片檔案或資料夾拖放至此視窗。";
     const row = document.createElement("div");
     row.className = "row";
 
     const openBtn = document.createElement("button");
     openBtn.className = "pri";
-    openBtn.textContent = "開啟 .md 檔案";
+    openBtn.textContent = "開啟檔案";
     openBtn.onclick = () => triggerPickFiles();
 
     const sampleBtn = document.createElement("button");
@@ -141,7 +151,7 @@
         await ctx.removeReadingItem(entry.id);
         renderSidebar();
         if (wasCur) {
-          const next = [...state.readingList.keys()][0] || [...state.folderFiles.keys()].find(isMd);
+          const next = [...state.readingList.keys()][0] || firstFolderFile();
           if (next) MDV.openFile(next);
           else renderEmptyWelcome();
         }
@@ -157,9 +167,17 @@
     const sec = $("#folderSec");
     box.innerHTML = "";
 
-    const paths = [...state.folderFiles.keys()].filter(isMd).sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true }));
+    const paths = [...state.folderFiles.keys()].filter(isShown).sort(byPath);
     if (sec) sec.hidden = state.folderFiles.size === 0;
-    if (!paths.length) return;
+    if (!paths.length) {
+      if (state.folderFiles.size) {
+        const hint = document.createElement("div");
+        hint.className = "tree-hint";
+        hint.textContent = "沒有可列出的檔案，可在 ⚙ 設定調整檔案類型。";
+        box.append(hint);
+      }
+      return;
+    }
 
     if (q) {
       paths.filter(p => p.toLowerCase().includes(q)).forEach(p => box.append(makeItemButton(p, p)));
@@ -205,7 +223,7 @@
     for (const item of fileItems) {
       const file = item.file || item;
       const handle = item.handle || null;
-      if (!isMd(file.name)) continue;
+      if (!isViewable(file.name)) continue;
       const id = await ctx.addSingleFile(file, handle, { save: false });
       if (!firstId) firstId = id;
     }
@@ -231,7 +249,7 @@
         }
         MDV.showContextBanner({
           message: "在剛加入的資料夾中仍找不到「" + opts.pendingHref + "」，可再選取更上層資料夾加入 Context。",
-          allowSinglePick: isMd(opts.pendingHref.split(/[?#]/)[0]),
+          allowSinglePick: isViewable(opts.pendingHref.split(/[?#]/)[0]),
           expandOpts: opts
         });
         return;
@@ -242,17 +260,16 @@
       return;
     }
 
-    const mds = [...state.folderFiles.keys()].filter(isMd).sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true }));
-    if (!mds.length) {
+    const target = (opts.preferredFile && state.folderFiles.has(opts.preferredFile))
+      ? opts.preferredFile
+      : firstFolderFile();
+    if (!target) {
       if (!state.cur) {
-        $("#doc").innerHTML = '<div class="empty-box"><p>此資料夾內沒有 .md 檔案。</p></div>';
+        $("#doc").innerHTML = '<div class="empty-box"><p>此資料夾內沒有 .md 檔案。若要列出圖片，請在左上角 ⚙ 設定開啟。</p></div>';
         $("#toc").innerHTML = "";
       }
       return;
     }
-    const target = (opts.preferredFile && state.folderFiles.has(opts.preferredFile))
-      ? opts.preferredFile
-      : (mds.find(p => /(^|\/)readme\.md$/i.test(p)) || mds[0]);
     await MDV.openFile(target);
   }
 
@@ -261,7 +278,13 @@
       try {
         const handles = await global.showOpenFilePicker({
           multiple: true,
-          types: [{ description: "Markdown 檔案", accept: { "text/markdown": [".md", ".markdown"] } }]
+          types: [{
+            description: "Markdown 與圖片",
+            accept: {
+              "text/markdown": [".md", ".markdown"],
+              "image/*": [".png", ".jpg", ".jpeg", ".svg", ".gif", ".webp"]
+            }
+          }]
         });
         const items = [];
         for (const h of handles) {
@@ -382,7 +405,7 @@
           } else if (h.kind === "file") {
             try {
               const file = await h.getFile();
-              if (file && isMd(file.name)) singleFiles.push({ file, handle: h });
+              if (file && isViewable(file.name)) singleFiles.push({ file, handle: h });
             } catch {}
           }
         }
@@ -395,7 +418,7 @@
             await readFsEntry(ent, "", folderMap);
           } else if (ent.isFile) {
             const file = await new Promise(res => ent.file(res, () => res(null)));
-            if (file && isMd(file.name)) singleFiles.push({ file, handle: null });
+            if (file && isViewable(file.name)) singleFiles.push({ file, handle: null });
           }
         }
       }
@@ -403,7 +426,7 @@
       // 3. 最後退回同步快照的 dt.files（避免 file:// 下 webkitGetAsEntry 回傳 null 或失敗時毫無反應）
       if (!folderMap.size && !singleFiles.length && rawFiles.length) {
         for (const f of rawFiles) {
-          if (isMd(f.name)) singleFiles.push({ file: f, handle: null });
+          if (isViewable(f.name)) singleFiles.push({ file: f, handle: null });
         }
       }
 
@@ -457,7 +480,7 @@
       await ctx.clearReadingList();
       renderSidebar();
       if (!state.cur) {
-        const next = [...state.folderFiles.keys()].find(isMd);
+        const next = firstFolderFile();
         if (next) MDV.openFile(next);
         else renderEmptyWelcome();
       }
@@ -695,6 +718,7 @@
   MDV.toggleLiveWatch = toggleLiveWatch;
 
   bindControls();
+  if (MDV.initSettings) MDV.initSettings();
   if (MDV.initKeyboard) MDV.initKeyboard();
   initStartup();
 })(window);
