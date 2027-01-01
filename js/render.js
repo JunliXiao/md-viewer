@@ -232,7 +232,7 @@
     const isStale = () => seq !== openSeq || state.cur !== id;
     if (!state.isSample) {
       if (entry.kind === "folder") setLastMeta({ lastFile: id });
-      else if (entry.kind === "single") ctx.saveSnapshot();
+      else if (entry.kind === "single") ctx.saveCurrent();
     }
 
     revokeObjectUrls();

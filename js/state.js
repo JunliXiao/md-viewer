@@ -5,6 +5,7 @@
   const DB_NAME = "md-viewer-db";
   const SNAPSHOT_KEY = "readingListSnapshot";
   const HANDLES_KEY = "readingListHandles";
+  const CUR_KEY = "readingListCur";
   const MAX_CACHE_BYTES = 5 * 1024 * 1024;
   const F = "`".repeat(3);
 
@@ -226,7 +227,8 @@
       return state.readingList.has(id) || state.folderFiles.has(id);
     },
 
-    async addSingleFile(file, handle = null) {
+    // opts.save = false：批次加入時由呼叫端最後統一存一次快照
+    async addSingleFile(file, handle = null, opts = {}) {
       const textContent = await file.text();
       const subtitle = extractH1(textContent);
       const size = typeof file.size === "number" ? file.size : textContent.length;
@@ -288,7 +290,7 @@
       };
       state.readingList.set(id, entry);
       state.isSample = false;
-      await ctx.saveSnapshot();
+      if (opts.save !== false) await ctx.saveSnapshot();
       return id;
     },
 
@@ -387,6 +389,16 @@
       return { id: null, entry: null, hash, raw: rawHref };
     },
 
+    // 只記錄目前閱讀的單檔，不重寫整份快取
+    async saveCurrent() {
+      const curSingle = state.cur && state.readingList.has(state.cur) ? state.cur : null;
+      try {
+        await idbSet(CUR_KEY, curSingle);
+      } catch (err) {
+        console.debug("saveCurrent failed:", err);
+      }
+    },
+
     async saveSnapshot() {
       const items = [];
       const handles = {};
@@ -405,9 +417,9 @@
         }
         if (entry.handle) handles[id] = entry.handle;
       }
-      const curSingle = state.cur && state.readingList.has(state.cur) ? state.cur : null;
+      await ctx.saveCurrent();
       try {
-        await idbSet(SNAPSHOT_KEY, { cur: curSingle, items });
+        await idbSet(SNAPSHOT_KEY, { items });
       } catch (err) {
         console.debug("saveSnapshot failed:", err);
       }
@@ -421,8 +433,10 @@
     async loadSnapshot() {
       let snap = null;
       let handles = {};
+      let cur;
       try { snap = await idbGet(SNAPSHOT_KEY); } catch (err) { console.debug("loadSnapshot failed:", err); }
       try { handles = (await idbGet(HANDLES_KEY)) || {}; } catch (err) { console.debug("loadSnapshot handles failed:", err); }
+      try { cur = await idbGet(CUR_KEY); } catch (err) { console.debug("loadSnapshot cur failed:", err); }
       if (!snap || !Array.isArray(snap.items) || !snap.items.length) return null;
 
       for (const item of snap.items) {
@@ -442,8 +456,9 @@
           text: async () => item.text
         });
       }
-      return snap.cur && state.readingList.has(snap.cur)
-        ? snap.cur
+      if (cur === undefined) cur = snap.cur; // 相容舊版快照
+      return cur && state.readingList.has(cur)
+        ? cur
         : snap.items[0].id;
     }
   };

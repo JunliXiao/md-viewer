@@ -11,8 +11,9 @@ const ROOT = path.resolve(__dirname, "..");
 const require = createRequire(import.meta.url);
 const marked = require(path.join(ROOT, "lib", "marked.min.js"));
 
-function createSandbox(elements = {}) {
+function createSandbox(elements = {}, globals = {}) {
   const sandbox = {
+    ...globals,
     console,
     URL,
     Promise,
@@ -214,7 +215,7 @@ test("FileContext: 移除項目、清空閱讀清單與移除資料夾時正確�
 });
 
 // openFile 測試用的最小假 DOM：只記錄畫面內容、提示條與捲動位置
-function createViewer() {
+function createViewer(globals) {
   const mkEl = () => ({
     innerHTML: "",
     textContent: "",
@@ -230,7 +231,7 @@ function createViewer() {
     querySelectorAll(sel) { return sel === "img[src]" ? this.images : []; }
   });
   const els = { "#doc": mkEl(), "#toc": mkEl(), "#scroller": mkEl(), "#path": mkEl() };
-  const MDV = createSandbox(els);
+  const MDV = createSandbox(els, globals);
   const addFile = (id, text) => MDV.state.folderFiles.set(id, { id, name: id.split("/").pop(), kind: "folder", text });
   return { MDV, addFile, doc: els["#doc"], pathEl: els["#path"], scroller: els["#scroller"] };
 }
@@ -330,4 +331,44 @@ test("reopenFile: 重繪後保留捲動位置；途中切到別的檔案則不�
 
   assert.match(doc.innerHTML, /FAST/);
   assert.equal(scroller.scrollTop, 0);
+});
+
+// 只實作 state.js 用到的部分；store 可跨 sandbox 共用以模擬重開頁面
+function createFakeIDB(store = new Map()) {
+  const writes = [];
+  const later = (req, result) => { req.result = result; setImmediate(() => req.onsuccess && req.onsuccess()); return req; };
+  const db = {
+    transaction() {
+      const tx = {};
+      tx.objectStore = () => ({
+        get: k => later({}, store.get(k)),
+        put: (v, k) => { store.set(k, v); writes.push(k); setImmediate(() => tx.oncomplete()); }
+      });
+      return tx;
+    }
+  };
+  return { store, writes, indexedDB: { open: () => later({}, db) } };
+}
+
+test("快照: 開啟單檔只更新目前檔案，不重寫整份快取，重開後回到該檔", async () => {
+  const idb = createFakeIDB();
+  const { MDV } = createViewer({ indexedDB: idb.indexedDB });
+  await MDV.ctx.addSingleFile(mkFile("a.md", "# A"));
+  const b = await MDV.ctx.addSingleFile(mkFile("b.md", "# B"));
+
+  idb.writes.length = 0;
+  await MDV.openFile(b);
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(idb.writes, ["readingListCur"]);
+
+  const reopened = createViewer({ indexedDB: createFakeIDB(idb.store).indexedDB }).MDV;
+  assert.equal(await reopened.ctx.loadSnapshot(), b);
+  assert.equal(await reopened.ctx.getEntry(b).text(), "# B");
+});
+
+test("快照: 相容舊版把目前檔案存在快照內的格式", async () => {
+  const items = ["a.md", "b.md"].map(name => ({ id: "single:" + name, name, text: name }));
+  const idb = createFakeIDB(new Map([["readingListSnapshot", { cur: "single:b.md", items }]]));
+  const { MDV } = createViewer({ indexedDB: idb.indexedDB });
+  assert.equal(await MDV.ctx.loadSnapshot(), "single:b.md");
 });

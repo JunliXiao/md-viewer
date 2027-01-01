@@ -206,10 +206,11 @@
       const file = item.file || item;
       const handle = item.handle || null;
       if (!isMd(file.name)) continue;
-      const id = await ctx.addSingleFile(file, handle);
+      const id = await ctx.addSingleFile(file, handle, { save: false });
       if (!firstId) firstId = id;
     }
     if (!firstId) return;
+    await ctx.saveSnapshot();
     $("#q").value = "";
     renderSidebar();
     await MDV.openFile(firstId);
