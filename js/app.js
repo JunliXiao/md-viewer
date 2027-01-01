@@ -36,6 +36,8 @@
   function renderEmptyWelcome() {
     if (MDV.revokeObjectUrls) MDV.revokeObjectUrls();
     state.cur = null;
+    state.backStack = [];
+    MDV.updateBackButton();
     $("#path").textContent = "尚未開啟檔案";
     const badge = $("#cacheBadge");
     if (badge) { badge.innerHTML = ""; badge.hidden = true; }
@@ -246,7 +248,7 @@
         if (r.id && r.entry) {
           // 目標可能是 PDF 等不在本頁顯示的格式，先重繪來源文件讓連結與圖片生效
           if (!isViewable(r.entry.name) && ctx.has(srcId)) await MDV.reopenFile(srcId);
-          await MDV.openLinked(r.id, r.hash);
+          await MDV.openLinked(r.id, r.hash, srcId);
           return;
         }
         MDV.showContextBanner({
@@ -477,6 +479,8 @@
       if (dirName) setLastMeta({ dirName, lastFile: preferred });
       await applyMountedFolder(m, { expand: false, preferredFile: preferred });
     };
+
+    $("#backBtn").onclick = () => MDV.goBack();
 
     $("#clearListBtn").onclick = async () => {
       await ctx.clearReadingList();

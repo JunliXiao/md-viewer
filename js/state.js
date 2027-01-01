@@ -56,6 +56,7 @@
     liveWatch: false,
     showTypes: { md: true, image: false }, // 資料夾樹要列出的檔案類型
     objectUrls: [],
+    backStack: [], // 經由文章連結跳轉的來源 { id, top }，從其他途徑開檔即清空
     // 鍵盤導航狀態
     zone: null,        // "ctl" | "tree" | null
     ctlIndex: 0,

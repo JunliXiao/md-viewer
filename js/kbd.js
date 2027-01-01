@@ -182,6 +182,7 @@
     { group: "檔案目錄導航", keys: "W / S", desc: "在檔案目錄中上下移動游標", match: e => e.code === "KeyW" || e.code === "KeyS", run: e => moveTree(e.code === "KeyW" ? -1 : 1) },
     { group: "檔案目錄導航", keys: "A / D", desc: "收合資料夾，或展開資料夾／開啟選中的檔案", match: e => e.code === "KeyA" || e.code === "KeyD", run: e => (e.code === "KeyA" ? treeExitDir() : treeEnterDir()) },
     { group: "本頁大綱與閱讀", keys: "F / V", desc: "跳至上一個／下一個大綱標題（免按 Enter）", match: e => e.code === "KeyF" || e.code === "KeyV", run: e => moveToc(e.code === "KeyF" ? -1 : 1) },
+    { group: "本頁大綱與閱讀", keys: "R", desc: "返回連結來源文章，並回到原本的閱讀位置", match: e => e.code === "KeyR", run: () => { MDV.goBack(); focusScroller(); } },
     { group: "本頁大綱與閱讀", keys: "↑ ↓ ← →", desc: "瀏覽器原生捲動文章（不被快捷鍵攔截）", match: () => false, run: () => {} },
     { group: "介面與搜尋", keys: "/ 或 Ctrl/⌘+K", desc: "快速跳至檔名搜尋框", match: e => e.code === "Slash" && !e.shiftKey, run: () => MDV.$("#q").focus() },
     { group: "介面與搜尋", keys: "[", desc: "收合／展開左側邊欄", match: e => e.code === "BracketLeft", run: () => toggleSidebar() },

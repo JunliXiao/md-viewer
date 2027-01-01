@@ -90,6 +90,7 @@ button.pri.kbd-focus{outline-offset:2px}
 .note{font-size:11px;color:var(--mut);padding:8px 12px;border-top:1px solid var(--bd)}
 main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .bar{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--bd);font-size:13px;color:var(--mut)}
+#backBtn{flex-shrink:0;max-width:40%;padding:2px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #cacheBadge{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex-shrink:0}
 #cacheBadge[hidden]{display:none}

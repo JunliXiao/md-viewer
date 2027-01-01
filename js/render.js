@@ -261,7 +261,10 @@
   }
 
   // 開啟文件內的本地連結：PDF 開新分頁，其他二進位格式只提示，其餘在本頁顯示
-  async function openLinked(id, hash) {
+  async function openLinked(id, hash, sourceId) {
+    const { state } = MDV;
+    const cur = state.cur;
+    const top = MDV.$("#scroller").scrollTop;
     const entry = MDV.ctx.getEntry(id);
     if (!entry) return;
     if (MDV.isPdf(entry.name)) return openPdf(id, entry, hash);
@@ -274,8 +277,11 @@
         showContextBanner({ message: "不支援顯示此格式：「" + entry.name + "」。", infoOnly: true });
         return;
       }
+      if (state.cur !== cur) return;
     }
-    await openFile(id, hash);
+    // 前一次跳轉尚未畫完又點了舊文章的連結時 sourceId 已不是目前檔案，來源早已記錄過
+    if (sourceId === cur && id !== cur) state.backStack.push({ id: cur, top });
+    await openFile(id, hash, { keepBack: true });
   }
 
   // 圖片先在畫面外載入完成再回傳，尺寸確定後才換上，捲動位置才能正確還原
@@ -314,15 +320,48 @@
     return fig;
   }
 
+  function updateBackButton() {
+    const { state, ctx, $ } = MDV;
+    const stack = state.backStack;
+    while (stack.length && !ctx.has(stack.at(-1).id)) stack.pop();
+    const btn = $("#backBtn");
+    if (!btn) return;
+    btn.hidden = !stack.length;
+    if (!stack.length) return;
+    const { name } = ctx.getEntry(stack.at(-1).id);
+    btn.textContent = "← " + name;
+    btn.title = "返回「" + name + "」(R)";
+  }
+
+  async function goBack() {
+    updateBackButton();
+    const prev = MDV.state.backStack.pop();
+    if (!prev) return;
+    if (await openFile(prev.id, "", { keepBack: true })) await restoreScroll(prev.top);
+  }
+
+  // 本地圖片載入後會撐開版面，因此載入完成後再校正一次
+  async function restoreScroll(top) {
+    const scroller = MDV.$("#scroller");
+    const seq = openSeq;
+    scroller.scrollTop = top;
+    const pending = [...MDV.$("#doc").querySelectorAll('img[src^="blob:"]')].filter(img => !img.complete);
+    if (!pending.length) return;
+    await Promise.all(pending.map(img => new Promise(res => { img.onload = img.onerror = res; })));
+    if (seq === openSeq) scroller.scrollTop = top;
+  }
+
   let openSeq = 0;
 
   // 回傳 true 表示完整渲染；false 表示讀取失敗或已被後續操作取代
-  async function openFile(id, hash) {
+  async function openFile(id, hash, opts = {}) {
     const { state, ctx, $, isDark, isImage, isViewable, setLastMeta } = MDV;
     const entry = ctx.getEntry(id);
     if (!entry) return false;
 
+    if (!opts.keepBack && id !== state.cur) state.backStack = [];
     state.cur = id;
+    updateBackButton();
     // 每個 await 之後都要檢查：期間若已開啟其他檔案或清空畫面，就放棄這次渲染
     const seq = ++openSeq;
     const isStale = () => seq !== openSeq || state.cur !== id;
@@ -440,7 +479,7 @@
         if (r.id && r.entry) {
           a.onclick = e => {
             e.preventDefault();
-            openLinked(r.id, r.hash);
+            openLinked(r.id, r.hash, id);
           };
         } else {
           a.classList.add("ctx-missing-link");
@@ -521,16 +560,17 @@
 
   // 重繪同一份文件並保留捲動位置；若途中已切到別的檔案則不還原
   async function reopenFile(id) {
-    const scroller = MDV.$("#scroller");
-    const y = scroller.scrollTop;
+    const y = MDV.$("#scroller").scrollTop;
     const done = await openFile(id);
-    if (done) scroller.scrollTop = y;
+    if (done) await restoreScroll(y);
     return done;
   }
 
   MDV.openFile = openFile;
   MDV.reopenFile = reopenFile;
   MDV.openLinked = openLinked;
+  MDV.goBack = goBack;
+  MDV.updateBackButton = updateBackButton;
   MDV.renderMarkdown = renderMarkdown;
   MDV.revokeObjectUrls = revokeObjectUrls;
   MDV.updateHeaderBar = updateHeaderBar;

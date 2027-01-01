@@ -424,3 +424,45 @@ test("openLinked: PDF 開新分頁且不離開目前文件，純文字照常顯�
   await MDV.openLinked("d/t.txt");
   assert.match(doc.innerHTML, /TEXT/);
 });
+
+test("goBack: 逐層返回連結來源並還原捲動位置，從其他途徑開檔則清空", async () => {
+  const { MDV, addFile, scroller } = createViewer();
+  for (const n of ["a", "b", "c", "x"]) addFile("d/" + n + ".md", async () => n);
+
+  await MDV.openFile("d/a.md");
+  scroller.scrollTop = 500;
+  await MDV.openLinked("d/b.md", "", "d/a.md");
+  scroller.scrollTop = 80;
+  await MDV.openLinked("d/c.md", "", "d/b.md");
+  await MDV.reopenFile("d/c.md"); // 切換主題等重繪不影響返回紀錄
+
+  await MDV.goBack();
+  assert.deepEqual([MDV.state.cur, scroller.scrollTop], ["d/b.md", 80]);
+  await MDV.goBack();
+  assert.deepEqual([MDV.state.cur, scroller.scrollTop], ["d/a.md", 500]);
+  await MDV.goBack();
+  assert.equal(MDV.state.cur, "d/a.md");
+
+  await MDV.openLinked("d/b.md", "", "d/a.md");
+  await MDV.openFile("d/x.md");
+  assert.equal(MDV.state.backStack.length, 0);
+});
+
+test("goBack: 連點舊文章的兩個連結只記錄一次來源，已移除的來源會略過", async () => {
+  const { MDV, addFile } = createViewer();
+  const slow = defer();
+  addFile("d/a.md", async () => "A");
+  addFile("d/slow.md", () => slow.promise);
+  addFile("d/b.md", async () => "B");
+
+  await MDV.openFile("d/a.md");
+  const first = MDV.openLinked("d/slow.md", "", "d/a.md");
+  await MDV.openLinked("d/b.md", "", "d/a.md");
+  slow.resolve("SLOW");
+  await first;
+  assert.deepEqual(Array.from(MDV.state.backStack, x => x.id), ["d/a.md"]);
+
+  MDV.state.folderFiles.delete("d/a.md");
+  await MDV.goBack();
+  assert.equal(MDV.state.cur, "d/b.md");
+});
