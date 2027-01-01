@@ -97,11 +97,33 @@
     });
   }
 
+  // items: [{ el, label, level }]，el 需已有 id
+  function buildToc(items) {
+    const { $ } = MDV;
+    const toc = $("#toc");
+    toc.innerHTML = "";
+    items.forEach(({ el, label, level = 1 }, idx) => {
+      const a = document.createElement("a");
+      a.textContent = label;
+      a.href = "#" + el.id;
+      a.style.paddingLeft = (8 + (level - 1) * 12) + "px";
+      a.onclick = e => {
+        e.preventDefault();
+        lockTocSync(800);
+        el.scrollIntoView({ behavior: "smooth" });
+        syncTocHighlight(idx);
+        $("#side").classList.remove("open");
+      };
+      toc.append(a);
+    });
+  }
+
   function computeActiveTocIndex() {
     const scroller = MDV.$("#scroller");
-    const headings = [...document.querySelectorAll("#doc h1, #doc h2, #doc h3, #doc h4")];
+    const headings = [...document.querySelectorAll("#doc h1, #doc h2, #doc h3, #doc h4, #doc .json-view [data-toc]")];
     if (!headings.length) return -1;
-    const top = scroller.getBoundingClientRect().top + 28;
+    // JSON 檢視上方有固定工具列，判定線需往下移
+    const top = scroller.getBoundingClientRect().top + (headings[0].dataset.toc ? 64 : 28);
     let active = 0;
     for (let i = 0; i < headings.length; i++) {
       if (headings[i].getBoundingClientRect().top <= top) active = i;
@@ -355,7 +377,7 @@
 
   // 回傳 true 表示完整渲染；false 表示讀取失敗或已被後續操作取代
   async function openFile(id, hash, opts = {}) {
-    const { state, ctx, $, isDark, isImage, isViewable, setLastMeta } = MDV;
+    const { state, ctx, $, isDark, isImage, isJson, isViewable, setLastMeta } = MDV;
     const entry = ctx.getEntry(id);
     if (!entry) return false;
 
@@ -411,18 +433,23 @@
     }
     if (isStale()) return false;
     const doc = $("#doc");
-    if (asImage) {
-      const view = await buildImageView(entry.name, blob);
-      if (isStale()) return false;
+    const showView = view => {
       doc.innerHTML = "";
       doc.append(view);
-      $("#toc").innerHTML = "";
       updateHeaderBar(id, entry);
       if (MDV.markActive) MDV.markActive();
       $("#scroller").scrollTop = 0;
-      syncTocHighlight(-1);
+      syncTocHighlight(computeActiveTocIndex());
       return true;
+    };
+    if (asImage) {
+      const view = await buildImageView(entry.name, blob);
+      if (isStale()) return false;
+      buildToc([]);
+      return showView(view);
     }
+    if (isJson(entry.name)) return showView(MDV.buildJsonView(id, text, buildToc));
+
     const { html, maths } = renderMarkdown(text);
     doc.innerHTML = html;
     hydrateMath(doc, maths);
@@ -438,28 +465,15 @@
     });
 
     // headings + outline
-    const toc = $("#toc");
-    toc.innerHTML = "";
     const used = new Set();
     const headings = [...doc.querySelectorAll("h1,h2,h3,h4")];
-    headings.forEach((h, idx) => {
+    headings.forEach(h => {
       let hid = slug(h.textContent) || "h", n = hid, i = 1;
       while (used.has(n)) n = hid + "-" + i++;
       used.add(n);
       h.id = n;
-      const a = document.createElement("a");
-      a.textContent = h.textContent;
-      a.href = "#" + n;
-      a.style.paddingLeft = (8 + (+h.tagName[1] - 1) * 12) + "px";
-      a.onclick = e => {
-        e.preventDefault();
-        lockTocSync(800);
-        h.scrollIntoView({ behavior: "smooth" });
-        syncTocHighlight(idx);
-        $("#side").classList.remove("open");
-      };
-      toc.append(a);
     });
+    buildToc(headings.map(h => ({ el: h, label: h.textContent, level: +h.tagName[1] })));
 
     // links via FileContext
     doc.querySelectorAll("a[href]").forEach(a => {

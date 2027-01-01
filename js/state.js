@@ -54,7 +54,7 @@
     cur: null,
     isSample: false,
     liveWatch: false,
-    showTypes: { md: true, image: false }, // 資料夾樹要列出的檔案類型
+    showTypes: { md: true, json: true, image: false }, // 資料夾樹要列出的檔案類型
     objectUrls: [],
     backStack: [], // 經由文章連結跳轉的來源 { id, top }，從其他途徑開檔即清空
     // 鍵盤導航狀態
@@ -71,8 +71,9 @@
   const isMd = p => /\.(md|markdown)$/i.test(p);
   const imageMime = p => IMAGE_MIME[(/\.([^./]+)$/.exec(p) || ["", ""])[1].toLowerCase()] || "";
   const isImage = p => Boolean(imageMime(p));
+  const isJson = p => /\.json$/i.test(p);
   const isPdf = p => /\.pdf$/i.test(p);
-  const fileType = p => (isMd(p) ? "md" : isImage(p) ? "image" : null);
+  const fileType = p => (isMd(p) ? "md" : isJson(p) ? "json" : isImage(p) ? "image" : null);
   const isViewable = p => fileType(p) !== null;
 
   function loadSettings() {
@@ -429,7 +430,7 @@
           }
         }
 
-        // 4. 若目標是 .md 或圖片，檢查是否已在單檔閱讀清單中
+        // 4. 若目標是可顯示的檔案，檢查是否已在單檔閱讀清單中
         const baseName = suffix.split("/").pop().toLowerCase();
         if (isViewable(baseName)) {
           for (const [rId, rEntry] of state.readingList.entries()) {
@@ -530,6 +531,7 @@
     isMd,
     isImage,
     isPdf,
+    isJson,
     imageMime,
     fileType,
     isViewable,

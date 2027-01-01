@@ -47,7 +47,7 @@
     const box = document.createElement("div");
     box.className = "empty-box";
     const p = document.createElement("p");
-    p.textContent = "請按「開啟檔案」或直接將 .md、圖片檔案或資料夾拖放至此視窗。";
+    p.textContent = "請按「開啟檔案」或直接將 .md、.json、圖片檔案或資料夾拖放至此視窗。";
     const row = document.createElement("div");
     row.className = "row";
 
@@ -269,7 +269,7 @@
       : firstFolderFile();
     if (!target) {
       if (!state.cur) {
-        $("#doc").innerHTML = '<div class="empty-box"><p>此資料夾內沒有 .md 檔案。若要列出圖片，請在左上角 ⚙ 設定開啟。</p></div>';
+        $("#doc").innerHTML = '<div class="empty-box"><p>此資料夾內沒有可列出的檔案。可在左上角 ⚙ 設定調整要列出的檔案類型。</p></div>';
         $("#toc").innerHTML = "";
       }
       return;
@@ -283,9 +283,10 @@
         const handles = await global.showOpenFilePicker({
           multiple: true,
           types: [{
-            description: "Markdown 與圖片",
+            description: "Markdown、JSON 與圖片",
             accept: {
               "text/markdown": [".md", ".markdown"],
+              "application/json": [".json"],
               "image/*": [".png", ".jpg", ".jpeg", ".svg", ".gif", ".webp"]
             }
           }]

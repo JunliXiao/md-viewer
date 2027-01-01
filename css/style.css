@@ -3,6 +3,7 @@
   padding-top:env(safe-area-inset-top,0px);
   padding-bottom:env(safe-area-inset-bottom,0px);
   --bg:#fff;--panel:#f6f7f9;--fg:#1f2328;--mut:#656d76;--bd:#d8dee4;--ac:#0969da;--code:#eff1f3;--sel:#ddeafc;
+  --j-key:#0550ae;--j-str:#116329;--j-num:#953800;--j-lit:#8250df;
 }
 :root[data-theme="dark"]{
   --bg:#1a1816;
@@ -13,6 +14,7 @@
   --ac:#f59e0b;
   --code:#282420;
   --sel:#3b2f23;
+  --j-key:#7cc4f0;--j-str:#a5d6a0;--j-num:#f0a868;--j-lit:#d0a8f0;
 }
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -112,6 +114,32 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 #doc blockquote{margin:1em 0;padding:0 1em;color:var(--mut);border-left:4px solid var(--bd)}
 #doc img{max-width:100%}
 #doc img.ctx-missing-img{display:inline-block;padding:6px 10px;border:1px dashed var(--bd);border-radius:6px;color:var(--mut);font-size:12px}
+/* JSON 檢視 */
+.json-bar{position:sticky;top:-24px;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 0;margin-bottom:8px;background:var(--bg);border-bottom:1px solid var(--bd)}
+.json-bar button{font-size:12px;padding:3px 10px}
+.json-bar button:disabled{opacity:.45;cursor:default;border-color:var(--bd)}
+.json-note{font-size:12px;color:var(--mut)}
+.json-body{font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.json-body .j-node{margin:0}
+.json-body summary{list-style:none;padding:0;font-size:inherit;color:inherit}
+.json-body summary::-webkit-details-marker{display:none}
+.json-body summary::before{content:"▸";display:inline-block;width:16px;color:var(--mut)}
+.json-body .j-node[open]>summary::before{content:"▾"}
+.json-body [data-toc]{scroll-margin-top:60px}
+.j-row,.j-close{padding-left:16px}
+.j-children{margin-left:5px;padding-left:15px;border-left:1px solid var(--bd)}
+.j-key{color:var(--j-key)}
+.j-string{color:var(--j-str);white-space:pre-wrap}
+.j-number{color:var(--j-num)}
+.j-literal{color:var(--j-lit)}
+.j-index,.j-punct{color:var(--mut)}
+.j-count{margin:0 6px;font-size:11px;color:var(--mut)}
+.j-node[open]>summary .j-end{display:none}
+.j-node:not([open])>.j-close{display:none}
+.json-more{margin:2px 0 2px 16px;font-size:11px;padding:1px 8px}
+.json-error{margin-bottom:16px;padding:10px 14px;background:var(--panel);border:1px solid var(--bd);border-left:3px solid #d1242f;border-radius:8px}
+.json-error pre{margin:8px 0 0}
+
 /* 單張圖片檢視 */
 .img-view{margin:0;text-align:center}
 .img-frame{overflow-x:auto}

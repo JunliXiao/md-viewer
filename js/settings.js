@@ -5,6 +5,7 @@
   const { state, $ } = MDV;
   const TYPES = [
     { type: "md", label: "Markdown" },
+    { type: "json", label: "JSON" },
     { type: "image", label: "圖片" }
   ];
 

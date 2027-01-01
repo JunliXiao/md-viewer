@@ -27,7 +27,7 @@
         <button class="pri" id="pickFileBtn">開啟檔案</button>
         <button id="pickBtn">開啟資料夾</button>
       </div>
-      <input type="file" id="pickFile" accept=".md,.markdown,text/markdown,text/plain,.png,.jpg,.jpeg,.svg,.gif,.webp" multiple hidden>
+      <input type="file" id="pickFile" accept=".md,.markdown,text/markdown,text/plain,.json,.png,.jpg,.jpeg,.svg,.gif,.webp" multiple hidden>
       <input type="file" id="pick" webkitdirectory multiple hidden>
       <input type="search" id="q" placeholder="搜尋檔名… (/ 或 Ctrl/⌘+K)">
     </div>
@@ -45,7 +45,7 @@
       <div class="sec">本頁大綱</div>
       <div id="toc" class="toc"></div>
     </div>
-    <div class="note">本機離線讀取，不會上傳。支援拖放 .md、圖片或資料夾，以及 Mermaid、LaTeX。按 ? 查看快捷鍵。</div>
+    <div class="note">本機離線讀取，不會上傳。支援拖放 .md、.json、圖片或資料夾，以及 Mermaid、LaTeX。按 ? 查看快捷鍵。</div>
   </aside>
   <main>
     <div class="bar">
@@ -62,7 +62,7 @@
 </div>
 
 <div class="drop-overlay" id="dropOverlay" hidden>
-  <div class="drop-card">放開以載入 <strong>.md／圖片檔案</strong>（加入閱讀清單）或 <strong>資料夾</strong>（加入 Context）</div>
+  <div class="drop-card">放開以載入 <strong>.md／.json／圖片檔案</strong>（加入閱讀清單）或 <strong>資料夾</strong>（加入 Context）</div>
 </div>
 
 <div class="modal-backdrop" id="kbdModal" hidden>
@@ -88,6 +88,7 @@ window.MathJax = {
 <script src="lib/tex-svg.js"></script>
 <script defer src="js/state.js"></script>
 <script defer src="js/render.js"></script>
+<script defer src="js/json.js"></script>
 <script defer src="js/kbd.js"></script>
 <script defer src="js/settings.js"></script>
 <script defer src="js/app.js"></script>

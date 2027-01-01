@@ -35,6 +35,7 @@ function createSandbox(elements = {}, globals = {}) {
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(ROOT, "js", "state.js"), "utf8"), sandbox, { filename: "js/state.js" });
   vm.runInContext(fs.readFileSync(path.join(ROOT, "js", "render.js"), "utf8"), sandbox, { filename: "js/render.js" });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "js", "json.js"), "utf8"), sandbox, { filename: "js/json.js" });
   return sandbox.MDV;
 }
 
@@ -387,6 +388,7 @@ test("圖片: 依副檔名判斷類型", () => {
   assert.equal(fileType("d/a.jpeg"), "image");
   assert.equal(imageMime("a.svg"), "image/svg+xml");
   assert.equal(fileType("d/a.md"), "md");
+  assert.equal(fileType("d/a.json"), "json");
   assert.equal(fileType("d/png"), null);
   assert.equal(fileType("d/a.pdf"), null);
 });
@@ -465,4 +467,37 @@ test("goBack: 連點舊文章的兩個連結只記錄一次來源，已移除的
   MDV.state.folderFiles.delete("d/a.md");
   await MDV.goBack();
   assert.equal(MDV.state.cur, "d/b.md");
+});
+
+test("parseJson: 與 JSON.parse 結果一致，且保留長整數、重複 key 與原始順序", () => {
+  const { parseJson } = createSandbox();
+  const toValue = n => n.type === "object" ? Object.fromEntries(n.items.map(i => [JSON.parse(i.key), toValue(i.value)]))
+    : n.type === "array" ? Array.from(n.items, i => toValue(i.value))
+    : JSON.parse(n.raw);
+  const samples = [
+    '{"a":[1,-0.5,2e10,1E-3],"b":{"c":null,"d":true,"e":false},"f":"\\u4e2d\\n\\"","":{}}',
+    ' [ ] ', '"x"', '-0', '[[[]],{"a":{}}]', '\r\n{\t"a" : "文字" }\n'
+  ];
+  for (const s of samples) assert.deepEqual(toValue(parseJson(s)), JSON.parse(s), s);
+
+  const node = parseJson('{"2":12345678901234567890,"1":1.10,"2":0}');
+  assert.deepEqual(Array.from(node.items, i => i.key + i.value.raw), ['"2"12345678901234567890', '"1"1.10', '"2"0']);
+  assert.equal(parseJson("\ufeff[1]").items.length, 1);
+});
+
+test("parseJson: 拒絕無效 JSON 並指出行與欄", () => {
+  const { parseJson, locateJson } = createSandbox();
+  const errorAt = s => {
+    try { parseJson(s); } catch (e) { const p = locateJson(s, e.index); return [p.line, p.column]; }
+    return null;
+  };
+  assert.deepEqual(errorAt('{\n  "a": 1,\n  "b": }\n'), [3, 8]);
+  assert.deepEqual(errorAt('{\n  "a": 1\n  "b": 2\n}'), [3, 3]);
+  assert.deepEqual(errorAt('[1, 2,]'), [1, 6]);
+  assert.deepEqual(errorAt('{"a": "x\n"}'), [1, 9]);
+  const bad = ["", "  ", "{", "[1", '{"a"}', "{a:1}", "{'a':1}", "01", "1.", "+1", ".5", "NaN", "truex", '"\\x"', '"\\u12"', '"\t"', "[1] 2", "[,]", "// c\n1", "[".repeat(600) + "]".repeat(600)];
+  for (const s of bad) {
+    assert.ok(errorAt(s), s.slice(0, 20));
+    if (s.length < 600) assert.throws(() => JSON.parse(s));
+  }
 });
